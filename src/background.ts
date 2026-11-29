@@ -1,3 +1,4 @@
+import { allMeta } from "./lib/db";
 import { DEFAULT_API, type Config, type ToBackground, type ToOffscreen } from "./lib/types";
 
 const OFFSCREEN = "offscreen.html";
@@ -10,6 +11,9 @@ const toOffscreen = (m: ToOffscreen) => chrome.runtime.sendMessage(m);
  * The teacher's token from the API. Signing in sends the browser through Google and back to the API's own callback,
  * which answers with the token in the #fragment. `fresh` drops the stored one first (the API refused it).
  */
+const hasToken = async () =>
+  !!((await chrome.storage.local.get("token")) as { token?: string }).token;
+
 async function googleToken(interactive: boolean, fresh = false) {
   if (fresh) await chrome.storage.local.remove("token");
   const stored = ((await chrome.storage.local.get("token")) as { token?: string }).token;
@@ -41,7 +45,7 @@ async function ensureOffscreen() {
 }
 
 async function startRecording(m: Extract<ToBackground, { type: "start" }>) {
-  await googleToken(true); // signs in first when needed; throws a message the popup shows
+  // Recording needs no sign-in: it is the upload that does (see offscreen.ts).
   const mic = await navigator.permissions.query({ name: "microphone" as PermissionName });
   if (mic.state !== "granted") {
     await chrome.tabs.create({ url: chrome.runtime.getURL("mic.html") });
@@ -55,6 +59,7 @@ async function startRecording(m: Extract<ToBackground, { type: "start" }>) {
     streamId,
     meetUrl: m.tab.url,
     sessionId: m.sessionId,
+    label: m.label,
     cfg: await config(),
   });
   return { ok: true };
@@ -77,16 +82,59 @@ chrome.runtime.onMessage.addListener((m: ToBackground | ToOffscreen, _sender, re
     );
     return true;
   }
+  if (m.type === "signedIn") {
+    void hasToken().then(reply);
+    return true;
+  }
+  if (m.type === "upload" || m.type === "export") {
+    // The upload signs in on its own when the token is gone, so nothing is checked here.
+    (async () => {
+      await ensureOffscreen();
+      if (m.type === "upload")
+        await toOffscreen({ target: "offscreen", type: "upload", sid: m.sid, cfg: await config() });
+      else await toOffscreen({ target: "offscreen", type: "export", sid: m.sid });
+    })().then(
+      () => reply({ ok: true }),
+      (e: Error) => reply({ error: e.message }),
+    );
+    return true;
+  }
+  if (m.type === "download") {
+    chrome.downloads.download({ url: m.url, filename: m.filename }).then(
+      () => reply({ ok: true }),
+      (e: Error) => {
+        void chrome.storage.session.set({ status: `Không tải về được: ${e.message}` });
+        reply({ error: e.message });
+      },
+    );
+    return true;
+  }
   if (m.type === "stop") void toOffscreen({ target: "offscreen", type: "stop" });
-  if (m.type === "status")
-    void chrome.storage.session.set({ status: m.text, recording: m.recording });
+  if (m.type === "status") {
+    // `since` only comes with "Đang ghi…": a status sent while recording keeps the clock it already has.
+    void chrome.storage.session.set({
+      status: m.text,
+      recording: m.recording,
+      ...(m.since ? { since: m.since } : {}),
+    });
+    if (m.recording !== undefined) {
+      // A mark on the toolbar icon: the teacher sees the recording runs without opening the popup.
+      void chrome.action.setBadgeText({ text: m.recording ? "REC" : "" });
+      void chrome.action.setBadgeBackgroundColor({ color: "#b42318" });
+    }
+  }
   return false;
 });
 
-// A crash or a closed browser leaves chunks behind: finish and upload them when Chrome starts again.
-// Quietly: no sign-in window pops up at startup, so without a cached sign-in the leftover waits for the next recording.
+// A crash or a closed browser leaves chunks behind: finish them when Chrome starts again, and upload them when
+// someone is signed in. Quietly: no sign-in window pops up at startup, so a leftover without a cached sign-in
+// waits in the popup's list for the teacher to download or upload it.
 chrome.runtime.onStartup.addListener(async () => {
-  if (!(await googleToken(false).catch(() => undefined))) return;
+  const upload = await hasToken();
+  const left = (await allMeta()).filter(
+    (r) => r.state === "recording" || (upload && r.state === "ready" && !r.saved),
+  );
+  if (!left.length) return;
   await ensureOffscreen();
-  await toOffscreen({ target: "offscreen", type: "recover", cfg: await config() });
+  await toOffscreen({ target: "offscreen", type: "recover", cfg: await config(), upload });
 });

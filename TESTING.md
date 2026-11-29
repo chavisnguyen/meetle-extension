@@ -6,7 +6,7 @@ Nothing here has been run against real Google or a real Meet call yet. Stop at t
 
 ## 0. Already green (no Google)
 
-The API's own Go tests (in its private repo), and here `pnpm test`, `pnpm exec tsc --noEmit` and `pnpm e2e`: the built extension in a real Chromium against a fake API and Drive (record -> stop -> upload, and a crash -> reopen -> the leftover uploads). Needs `pnpm exec playwright install chromium` once. It does not cover `tabCapture`, the Google sign-in or real Meet.
+The API's own Go tests (in its private repo), and here `pnpm test`, `pnpm exec tsc --noEmit` and `pnpm e2e`: the built extension in a real Chromium against a fake API and Drive (record -> stop -> upload; a crash -> reopen -> the leftover uploads; no sign-in -> record -> stop -> kept -> download -> upload). Needs `pnpm exec playwright install chromium` once. It does not cover `tabCapture`, the Google sign-in or real Meet.
 
 ## 1. Google setup (once)
 
@@ -33,10 +33,11 @@ Nothing new: the extension signs in through the admin's Google OAuth client (`GO
 
 ## 4. What the cases break
 
+- Not signed in (never signed in, or Đăng xuất): the popup still offers Ghi lại; Dừng & lưu keeps the recording in the list; Tải về saves a playable `.mp4` (Quicktime opens it); Đăng nhập để upload signs in and uploads it.
 - A Meet that is no class's: the popup warns and still records; the file lands in the Drive folder `Other`.
-- An email that is not an active teacher (or a deactivated one): the popup says so, nothing uploads.
+- An email that is not an active teacher (or a deactivated one): the sign-in is refused and the popup says so; recording and downloading still work.
 - Close the Meet tab mid-recording: it must stop and upload.
-- Quit Chrome mid-recording, reopen it: the leftover uploads on its own (if the sign-in is cached; otherwise at the next recording).
+- Quit Chrome mid-recording, reopen it: the leftover uploads on its own if signed in; otherwise it appears in the popup's list.
 - Record 70+ minutes with 2 people: the call must NOT be cut at 60 minutes. This is the guess behind the whole idea; test it before telling anyone it works.
 
 Before production: remove `http://localhost/*` from `public/manifest.json` host_permissions.

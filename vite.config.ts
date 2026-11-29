@@ -5,13 +5,14 @@ import { defineConfig } from "vite-plus";
 export default defineConfig({
   base: "./",
   build: {
-    target: "chrome116",
+    target: "chrome126",
     modulePreload: false,
     rollupOptions: {
       input: {
         popup: "popup.html",
         offscreen: "offscreen.html",
         mic: "mic.html",
+        recordings: "recordings.html",
         background: "src/background.ts",
       },
       output: {

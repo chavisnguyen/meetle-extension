@@ -60,10 +60,20 @@
   #who {
     color: var(--muted);
     font-size: 12px;
-    margin-bottom: 10px;
+    margin: 12px 0 0;
   }
-  #who a {
-    color: var(--primary);
+  #login {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .h {
+    font-weight: 700;
+    margin: 0 0 6px;
+  }
+  .note {
+    color: var(--muted);
+    font-size: 12px;
   }
   #st,
   #lerr {
@@ -102,6 +112,20 @@
     color: var(--on-primary);
     border-color: var(--primary);
   }
+  #stop {
+    color: #b42318;
+    border-color: #b42318;
+  }
+  #st.rec {
+    color: #b42318;
+    font-weight: 700;
+  }
+  button.link {
+    display: flex;
+    justify-content: space-between;
+    margin: 12px 0 0;
+    background: var(--warm);
+  }
   /* Google's own button: white, grey outline, the four-colour G (developers.google.com/identity/branding-guidelines). */
   #signin {
     display: flex;
@@ -133,8 +157,17 @@
   <img src="/logo.svg" alt="" /><span class="brand"><b>Ms.</b> Mai Lê</span>
 </header>
 <main>
+  <p id="cls"></p>
+  <select id="ses" hidden></select>
+  <button id="go" hidden>Ghi lại tab này</button><button id="stop" hidden>Dừng ghi</button>
+  <p id="st"></p>
+  <button id="manage" class="link">
+    <span>Bản ghi trong máy (<span id="count">0</span>)</span><span>›</span>
+  </button>
   <div id="login" hidden>
-    <p>Đăng nhập bằng tài khoản Google của giáo viên để ghi hình buổi học.</p>
+    <p class="note">
+      Giáo viên: đăng nhập Google để upload bản ghi lên Drive. Ghi hình không cần đăng nhập.
+    </p>
     <button id="signin">
       <svg viewBox="0 0 48 48" aria-hidden="true">
         <path
@@ -157,13 +190,7 @@
     </button>
     <p id="lerr"></p>
   </div>
-  <div id="app" hidden>
-    <p id="who"><span id="email"></span> · <a href="#" id="out">Đăng xuất</a></p>
-    <p id="cls"></p>
-    <select id="ses" hidden></select>
-    <button id="go" hidden>Ghi lại tab này</button><button id="stop" hidden>Dừng & upload</button>
-    <p id="st"></p>
-  </div>
+  <p id="who" hidden><span id="email"></span> · <a href="#" id="out">Đăng xuất</a></p>
 </main>
 <footer id="ver"></footer>
 <script type="module" src="/src/popup.ts"></script>

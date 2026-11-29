@@ -14,6 +14,16 @@ export interface Meta {
   startedAt: number;
   endedAt?: number;
   state: "recording" | "ready" | "uploaded";
+  /** The container of the chunks; recordings made before v1.0.0 have none and are WebM. */
+  mime?: "video/mp4" | "video/webm";
+  /** What the teacher picked in the popup, to recognise the recording later: "IELTS K1 · Buổi 3 · 29/11 19:00". */
+  label?: string;
+  /** Why the last upload failed; cleared by the next try. */
+  error?: string;
+  /** Set once the video is on Drive: a retry then only tells the API, it never uploads the video a second time. */
+  drive?: { sessionId: string; folderId: string; fileId: string };
+  /** The teacher saved a copy to disk: a recovery at startup does not upload it behind their back. */
+  saved?: boolean;
 }
 
 export type ToOffscreen =
@@ -23,16 +33,29 @@ export type ToOffscreen =
       streamId: string;
       meetUrl: string;
       sessionId: string;
+      label?: string;
       cfg: Config;
       /** Tests only: record a generated picture and tone instead of the tab, and skip the mic. */
       fake?: boolean;
     }
   | { target: "offscreen"; type: "stop" }
-  | { target: "offscreen"; type: "recover"; cfg: Config };
+  /** Upload one kept recording (the popup's button). */
+  | { target: "offscreen"; type: "upload"; sid: string; cfg: Config }
+  /** Hand one kept recording to the browser as a file download. */
+  | { target: "offscreen"; type: "export"; sid: string }
+  /** Finish what a crash left behind; `upload` also sends it to Drive (only when someone is signed in). */
+  | { target: "offscreen"; type: "recover"; cfg: Config; upload?: boolean };
 
 export type ToBackground =
-  | { type: "start"; tab: { id: number; url: string }; sessionId: string }
+  | { type: "start"; tab: { id: number; url: string }; sessionId: string; label?: string }
   | { type: "stop" }
-  | { type: "status"; text: string; recording?: boolean }
+  /** `since` (ms since epoch) comes with the message that starts a recording, for the popup's clock. */
+  | { type: "status"; text: string; recording?: boolean; since?: number }
   /** The teacher's token from the API (signs in through Google when there is none); `fresh` drops the cached one first (the API refused it). */
-  | { type: "token"; fresh?: boolean };
+  | { type: "token"; fresh?: boolean }
+  /** Is anyone signed in? Recording works without; only the upload needs it. */
+  | { type: "signedIn" }
+  | { type: "upload"; sid: string }
+  | { type: "export"; sid: string }
+  /** From the offscreen page: a blob URL of a recording to save (service workers cannot make blob URLs). */
+  | { type: "download"; url: string; filename: string };

@@ -39,4 +39,5 @@ export const getChunks = async (sid: string) =>
 export const dropChunks = (sid: string) =>
   run("chunks", "readwrite", (s) => s.delete(ofSession(sid)));
 export const putMeta = (m: Meta) => run("meta", "readwrite", (s) => s.put(m));
+export const deleteMeta = (sid: string) => run("meta", "readwrite", (s) => s.delete(sid));
 export const allMeta = () => run<Meta[]>("meta", "readonly", (s) => s.getAll());
