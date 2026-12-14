@@ -1,3 +1,4 @@
+import { meetOutputLabel, OUTPUT_ERROR } from "./lib/playback";
 import { allMeta } from "./lib/db";
 import { DEFAULT_API, type Config, type ToBackground, type ToOffscreen } from "./lib/types";
 
@@ -51,12 +52,18 @@ async function startRecording(m: Extract<ToBackground, { type: "start" }>) {
     await chrome.tabs.create({ url: chrome.runtime.getURL("mic.html") });
     return { error: "Cho phép mic ở tab vừa mở, rồi bấm Ghi lại." };
   }
+  const [output] = await chrome.scripting.executeScript({
+    target: { tabId: m.tab.id },
+    func: meetOutputLabel,
+  });
+  if (output?.result === undefined || output.result === "") return { error: OUTPUT_ERROR };
   const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: m.tab.id });
   await ensureOffscreen();
   await toOffscreen({
     target: "offscreen",
     type: "start",
     streamId,
+    outputLabel: output.result ?? undefined,
     meetUrl: m.tab.url,
     sessionId: m.sessionId,
     label: m.label,

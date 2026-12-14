@@ -31,6 +31,7 @@ export type ToOffscreen =
       target: "offscreen";
       type: "start";
       streamId: string;
+      outputLabel?: string;
       meetUrl: string;
       sessionId: string;
       label?: string;

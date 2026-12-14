@@ -3,6 +3,7 @@
 // the recordings page (download, or sign in and upload). Also finishes any recording a crash left behind.
 import { putChunk, getChunks, dropChunks, putMeta, deleteMeta, allMeta } from "./lib/db";
 import type { Config, Meta, ToOffscreen } from "./lib/types";
+import { selectPlaybackDevice } from "./lib/playback";
 import { uploadBlob } from "./lib/upload";
 
 // MP4 (H.264 + AAC) plays everywhere; WebM is only what recordings made before v1.0.0 are (see `Meta.mime`).
@@ -11,7 +12,7 @@ const kind = (m: Meta) => m.mime ?? "video/webm";
 const ext = (m: Meta) => (kind(m) === "video/mp4" ? "mp4" : "webm");
 let rec: MediaRecorder | null = null;
 let cfg: Config;
-let cleanup = () => {};
+let starting = false;
 
 const say = (text: string, recording?: boolean, since?: number) =>
   chrome.runtime.sendMessage({ type: "status", text, recording, since });
@@ -25,7 +26,14 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 chrome.runtime.onMessage.addListener((m: ToOffscreen) => {
   if (m.target !== "offscreen") return;
-  if (m.type === "start") start(m).catch((e) => say(`Lỗi: ${msg(e)}`, false));
+  if (m.type === "start" && !starting && !rec) {
+    starting = true;
+    void start(m)
+      .catch((e) => say(`Lỗi: ${msg(e)}`, false))
+      .finally(() => {
+        starting = false;
+      });
+  }
   if (m.type === "stop" && rec && rec.state !== "inactive") rec.stop();
   if (m.type === "upload") {
     cfg = m.cfg;
@@ -67,73 +75,82 @@ async function start(m: Extract<ToOffscreen, { type: "start" }>) {
   cfg = m.cfg;
   if (!MediaRecorder.isTypeSupported(MIME))
     throw new Error("Chrome này chưa ghi được MP4 (cần Chrome 126 trở lên).");
-  const tab = m.fake
-    ? fakeTabStream()
-    : await navigator.mediaDevices.getUserMedia({
-        audio: tabConstraints(m.streamId),
-        video: tabConstraints(m.streamId, { maxWidth: 1280, maxHeight: 720, maxFrameRate: 15 }),
-      } as unknown as MediaStreamConstraints);
-
-  // tabCapture mutes the tab for the teacher: play it back, and mix the teacher's own mic in (Meet never echoes it).
+  // Select the output before tab capture mutes Meet. Never briefly play on the default speaker.
+  let tab = m.fake ? fakeTabStream() : undefined;
   const ctx = new AudioContext();
-  const mix = ctx.createMediaStreamDestination();
-  const tabAudio = ctx.createMediaStreamSource(new MediaStream(tab.getAudioTracks()));
-  tabAudio.connect(mix);
-  if (!m.fake) tabAudio.connect(ctx.destination);
   let mic: MediaStream | null = null;
-  if (!m.fake) {
-    try {
-      mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true } });
-      ctx.createMediaStreamSource(mic).connect(mix);
-    } catch {
-      say("Không có quyền mic: chỉ ghi tiếng học sinh.");
-    }
-  }
-
-  const out = new MediaStream([...tab.getVideoTracks(), ...mix.stream.getAudioTracks()]);
-  const sid = `ses_${Date.now()}`;
-  const meta: Meta = {
-    sid,
-    meetUrl: m.meetUrl,
-    sessionId: m.sessionId,
-    startedAt: Date.now(),
-    state: "recording",
-    mime: "video/mp4",
-    label: m.label,
-  };
-  await putMeta(meta);
-
-  const recorder = new MediaRecorder(out, {
-    mimeType: MIME,
-    videoBitsPerSecond: 1_000_000,
-    audioBitsPerSecond: 96_000,
-  });
-  rec = recorder;
-  let seq = 0;
-  recorder.ondataavailable = (e) => {
-    if (e.data.size) putChunk(sid, seq++, e.data);
-  };
-  recorder.onstop = async () => {
-    cleanup();
-    meta.endedAt = Date.now();
-    await new Promise((r) => setTimeout(r, 300)); // let the last chunk reach the database
-    meta.state = "ready";
-    await putMeta(meta);
-    if (await signedIn()) await uploadSafely(meta);
-    else
-      say(
-        "Đã lưu bản ghi trong máy. Mở “Bản ghi trong máy” để tải về, hoặc đăng nhập để upload.",
-        false,
-      );
-  };
-  // The Meet tab closing or the call ending ends the video track: stop and save.
-  tab.getVideoTracks()[0].onended = () => recorder.state !== "inactive" && recorder.stop();
-  cleanup = () => {
-    [...tab.getTracks(), ...(mic?.getTracks() ?? [])].forEach((t) => t.stop());
+  const cleanup = () => {
+    tab?.getTracks().forEach((t) => t.stop());
+    mic?.getTracks().forEach((t) => t.stop());
     void ctx.close();
+    rec = null;
   };
-  recorder.start(5000);
-  say("Đang ghi…", true, meta.startedAt);
+  try {
+    if (!m.fake) {
+      try {
+        mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true } });
+      } catch {
+        say("Không có quyền mic: chỉ ghi tiếng học sinh.");
+      }
+    }
+
+    if (m.outputLabel) await selectPlaybackDevice(ctx, m.outputLabel);
+    tab ??= await navigator.mediaDevices.getUserMedia({
+      audio: tabConstraints(m.streamId),
+      video: tabConstraints(m.streamId, { maxWidth: 1280, maxHeight: 720, maxFrameRate: 15 }),
+    } as unknown as MediaStreamConstraints);
+
+    // tabCapture mutes the tab for the teacher: play it back, and mix the teacher's own mic in (Meet never echoes it).
+    const mix = ctx.createMediaStreamDestination();
+    const tabAudio = ctx.createMediaStreamSource(new MediaStream(tab.getAudioTracks()));
+    tabAudio.connect(mix);
+    if (!m.fake) tabAudio.connect(ctx.destination);
+    if (mic) ctx.createMediaStreamSource(mic).connect(mix);
+
+    const out = new MediaStream([...tab.getVideoTracks(), ...mix.stream.getAudioTracks()]);
+    const sid = `ses_${Date.now()}`;
+    const meta: Meta = {
+      sid,
+      meetUrl: m.meetUrl,
+      sessionId: m.sessionId,
+      startedAt: Date.now(),
+      state: "recording",
+      mime: "video/mp4",
+      label: m.label,
+    };
+    await putMeta(meta);
+
+    const recorder = new MediaRecorder(out, {
+      mimeType: MIME,
+      videoBitsPerSecond: 1_000_000,
+      audioBitsPerSecond: 96_000,
+    });
+    rec = recorder;
+    let seq = 0;
+    recorder.ondataavailable = (e) => {
+      if (e.data.size) putChunk(sid, seq++, e.data);
+    };
+    recorder.onstop = async () => {
+      cleanup();
+      meta.endedAt = Date.now();
+      await new Promise((r) => setTimeout(r, 300)); // let the last chunk reach the database
+      meta.state = "ready";
+      await putMeta(meta);
+      if (await signedIn()) await uploadSafely(meta);
+      else
+        say(
+          "Đã lưu bản ghi trong máy. Mở “Bản ghi trong máy” để tải về, hoặc đăng nhập để upload.",
+          false,
+        );
+    };
+    // The Meet tab closing or the call ending ends the video track: stop and save.
+    tab.getVideoTracks()[0].onended = () => recorder.state !== "inactive" && recorder.stop();
+    recorder.start(5000);
+    say("Đang ghi…", true, meta.startedAt);
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
 }
 
 const uploading = new Set<string>();
