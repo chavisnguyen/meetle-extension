@@ -26,19 +26,17 @@ export interface Meta {
   saved?: boolean;
 }
 
+/** What a recording is of, from the popup through the Meet tab to the offscreen page that keeps it. */
+export interface RecordInfo {
+  meetUrl: string;
+  sessionId: string;
+  label?: string;
+  cfg: Config;
+}
+
 export type ToOffscreen =
-  | {
-      target: "offscreen";
-      type: "start";
-      streamId: string;
-      outputLabel?: string;
-      meetUrl: string;
-      sessionId: string;
-      label?: string;
-      cfg: Config;
-      /** Tests only: record a generated picture and tone instead of the tab, and skip the mic. */
-      fake?: boolean;
-    }
+  /** Tests only: record a generated picture and tone in the offscreen page, as if from a Meet tab. */
+  | ({ target: "offscreen"; type: "fake" } & RecordInfo)
   | { target: "offscreen"; type: "stop" }
   /** Upload one kept recording (the popup's button). */
   | { target: "offscreen"; type: "upload"; sid: string; cfg: Config }

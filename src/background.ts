@@ -1,6 +1,11 @@
-import { meetOutputLabel, OUTPUT_ERROR } from "./lib/playback";
 import { allMeta } from "./lib/db";
-import { DEFAULT_API, type Config, type ToBackground, type ToOffscreen } from "./lib/types";
+import {
+  DEFAULT_API,
+  type Config,
+  type RecordInfo,
+  type ToBackground,
+  type ToOffscreen,
+} from "./lib/types";
 
 const OFFSCREEN = "offscreen.html";
 const config = async (): Promise<Config> => ({
@@ -40,36 +45,35 @@ async function ensureOffscreen() {
   if (await chrome.offscreen.hasDocument()) return;
   await chrome.offscreen.createDocument({
     url: OFFSCREEN,
-    reasons: [chrome.offscreen.Reason.USER_MEDIA],
-    justification: "Record the Meet tab",
+    reasons: [chrome.offscreen.Reason.BLOBS],
+    justification: "Keep the recording the Meet tab makes, and upload it",
   });
 }
 
 async function startRecording(m: Extract<ToBackground, { type: "start" }>) {
-  // Recording needs no sign-in: it is the upload that does (see offscreen.ts).
-  const mic = await navigator.permissions.query({ name: "microphone" as PermissionName });
-  if (mic.state !== "granted") {
-    await chrome.tabs.create({ url: chrome.runtime.getURL("mic.html") });
-    return { error: "Cho phép mic ở tab vừa mở, rồi bấm Ghi lại." };
-  }
-  const [output] = await chrome.scripting.executeScript({
-    target: { tabId: m.tab.id },
-    func: meetOutputLabel,
+  // The Meet tab records itself (meet-main.ts): the picture by tab capture, the voices from the call. Recording needs
+  // no sign-in: it is the upload that does (see offscreen.ts).
+  const streamId = await chrome.tabCapture.getMediaStreamId({
+    targetTabId: m.tab.id,
+    consumerTabId: m.tab.id,
   });
-  if (output?.result === undefined || output.result === "") return { error: OUTPUT_ERROR };
-  const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: m.tab.id });
-  await ensureOffscreen();
-  await toOffscreen({
-    target: "offscreen",
-    type: "start",
-    streamId,
-    outputLabel: output.result ?? undefined,
+  await ensureOffscreen(); // where the recording is kept
+  const info: RecordInfo = {
     meetUrl: m.tab.url,
     sessionId: m.sessionId,
     label: m.label,
     cfg: await config(),
-  });
-  return { ok: true };
+  };
+  try {
+    return (await chrome.tabs.sendMessage(
+      m.tab.id,
+      { type: "record", streamId, info },
+      { frameId: 0 },
+    )) as { ok?: true; error?: string };
+  } catch {
+    // No content script there: the tab was open before the extension was installed or updated.
+    return { error: "Tải lại trang Meet (F5) rồi bấm Ghi lại." };
+  }
 }
 
 chrome.runtime.onMessage.addListener((m: ToBackground | ToOffscreen, _sender, reply) => {

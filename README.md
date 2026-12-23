@@ -24,7 +24,7 @@ Chrome sẽ hiện cảnh báo "extension chế độ nhà phát triển" mỗi 
 
 **Không đăng nhập (mọi người):**
 
-1. Mở tab Meet và bấm biểu tượng extension, rồi **Ghi lại tab này**. Lần đầu Chrome hỏi quyền micro: cho phép rồi bấm lại.
+1. Vào phòng Meet, bấm biểu tượng extension, rồi **Ghi lại tab này**. Extension không xin quyền micro: tiếng giáo viên lấy đúng từ tiếng Meet gửi cho học viên, nên tắt mic trên Meet thì bản ghi cũng im, và không gây vang. Nếu popup báo "Tải lại trang Meet": tab Meet mở trước khi cài/cập nhật extension, bấm F5 rồi ghi lại.
 2. Xong bấm **Dừng & lưu**. Đóng tab Meet giữa chừng cũng tự dừng và lưu.
 3. Trong popup bấm **Bản ghi trong máy**: một tab riêng mở ra, liệt kê mọi bản ghi (ngày giờ, thời lượng, dung lượng, buổi học, Meet, trạng thái). Bấm **Xem** để xem lại, **Tải về** để lấy file `.mp4`, **Xoá** khi không cần nữa. Bản ghi nằm trong trình duyệt tới khi bạn xoá hoặc upload xong (upload xong thì tự xoá khỏi máy), nên tải về xong hãy xoá để khỏi chiếm ổ đĩa.
 
@@ -50,7 +50,9 @@ Extension không tự cập nhật. Chân popup ghi số phiên bản đang cài
 ## Cách hoạt động
 
 - `src/background.ts`: đăng nhập (chỉ khi upload), bắt đầu và dừng ghi, mở trang ghi, tải file về (`chrome.downloads`).
-- `src/offscreen.ts`: ghi tab Meet trộn với micro, lưu từng đoạn vào IndexedDB. Dừng ghi thì upload nếu đã đăng nhập, không thì giữ lại cho trang quản lý. Cũng làm các việc tải về, upload lại, và hoàn tất bản dở dang khi Chrome mở lại.
+- `src/meet-main.ts`: chạy ngay trong trang Meet và ghi ở đó: hình là tab capture chỉ lấy video (Chrome không tắt tiếng tab, extension không phát lại gì ra loa), tiếng là chính tiếng Meet nhận (học viên) và gửi đi (giáo viên, đã qua khử vang của Meet, im khi tắt mic).
+- `src/meet-relay.ts`: chuyển từng đoạn ghi từ trang Meet sang offscreen.
+- `src/offscreen.ts`: lưu từng đoạn vào IndexedDB. Dừng ghi thì upload nếu đã đăng nhập, không thì giữ lại cho trang quản lý. Cũng làm các việc tải về, upload lại, và hoàn tất bản dở dang khi Chrome mở lại.
 - `src/lib/upload.ts`: upload Drive kiểu resumable. Video đi thẳng từ trình duyệt lên Drive, không qua máy chủ.
 - `src/popup.ts`, `popup.html`: bắt đầu/dừng ghi, đồng hồ, chọn buổi học, nút mở trang quản lý.
 - `src/recordings.ts`, `recordings.html`: trang quản lý bản ghi trong máy (xem, tải về, upload, xoá).
@@ -75,7 +77,7 @@ pnpm build          # ra dist/, nạp thư mục dist/ bằng Load unpacked
 pnpm check          # định dạng + lint
 pnpm exec tsc --noEmit
 pnpm test           # unit test
-pnpm e2e            # Chromium thật với API và Drive giả (cần: pnpm exec playwright install chromium)
+pnpm e2e            # Chromium thật với API, Drive và trang Meet giả (cần: pnpm exec playwright install chromium, ffmpeg)
 ```
 
 Chưa có test tự động cho `tabCapture` (cần bấm biểu tượng thật) và cuộc gọi Meet thật. Xem `TESTING.md` để thử tay từng bước.

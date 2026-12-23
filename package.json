@@ -1,6 +1,6 @@
 {
   "name": "meetle-extension",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,7 +8,7 @@
     "dev": "vp build --watch",
     "check": "vp check",
     "test": "vp test run",
-    "e2e": "vp build && vpx e2e/flow.ts"
+    "e2e": "vp build && vpx e2e/flow.ts && vpx e2e/meet.ts"
   },
   "devDependencies": {
     "@types/chrome": "^0.3.7",

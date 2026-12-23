@@ -1,18 +1,18 @@
-// Records the Meet tab (video + student's voice) mixed with the teacher's mic, chunk by chunk into IndexedDB. Recording
-// needs no sign-in: when stopped, the recording is uploaded to Drive only if someone is signed in, else it is kept for
-// the recordings page (download, or sign in and upload). Also finishes any recording a crash left behind.
+// Keeps the recording the Meet tab makes (meet-main.ts records there, meet-relay.ts sends it here over a port), chunk
+// by chunk into IndexedDB. Recording needs no sign-in: when it ends, the recording is uploaded to Drive only if
+// someone is signed in, else it is kept for the recordings page (download, or sign in and upload). Also finishes any
+// recording a crash left behind.
 import { putChunk, getChunks, dropChunks, putMeta, deleteMeta, allMeta } from "./lib/db";
-import type { Config, Meta, ToOffscreen } from "./lib/types";
-import { selectPlaybackDevice } from "./lib/playback";
+import type { Config, Meta, RecordInfo, ToOffscreen } from "./lib/types";
 import { uploadBlob } from "./lib/upload";
 
 // MP4 (H.264 + AAC) plays everywhere; WebM is only what recordings made before v1.0.0 are (see `Meta.mime`).
-const MIME = "video/mp4;codecs=avc1.64001F,mp4a.40.2";
+const MIME = "video/mp4;codecs=avc1.64001F,mp4a.40.2"; // the same as meet-main.ts
 const kind = (m: Meta) => m.mime ?? "video/webm";
 const ext = (m: Meta) => (kind(m) === "video/mp4" ? "mp4" : "webm");
-let rec: MediaRecorder | null = null;
+/** The recording running now: how to ask its Meet tab to stop. */
+let current: { stop: () => void } | null = null;
 let cfg: Config;
-let starting = false;
 
 const say = (text: string, recording?: boolean, since?: number) =>
   chrome.runtime.sendMessage({ type: "status", text, recording, since });
@@ -26,15 +26,8 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 chrome.runtime.onMessage.addListener((m: ToOffscreen) => {
   if (m.target !== "offscreen") return;
-  if (m.type === "start" && !starting && !rec) {
-    starting = true;
-    void start(m)
-      .catch((e) => say(`Lỗi: ${msg(e)}`, false))
-      .finally(() => {
-        starting = false;
-      });
-  }
-  if (m.type === "stop" && rec && rec.state !== "inactive") rec.stop();
+  if (m.type === "fake" && !current) recordFake(m);
+  if (m.type === "stop") current?.stop();
   if (m.type === "upload") {
     cfg = m.cfg;
     void uploadKept(m.sid);
@@ -44,19 +37,72 @@ chrome.runtime.onMessage.addListener((m: ToOffscreen) => {
     recover(m.cfg, m.upload ?? !!m.cfg.token).catch((e) => say(`Lỗi: ${msg(e)}`));
 });
 
-// Chrome's own constraint names for a tab's stream; they are not in the DOM typings.
-const tabConstraints = (streamId: string, extra: object = {}) => ({
-  mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: streamId, ...extra },
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== "meetle-rec") return;
+  let r: ReturnType<typeof begin> | undefined;
+  port.onMessage.addListener((m: { type: string; data?: string } & RecordInfo) => {
+    if (m.type === "begin" && !r) {
+      if (current) {
+        port.postMessage({ type: "stop" }); // another tab is recording: one at a time
+        return;
+      }
+      r = begin(m, () => port.postMessage({ type: "stop" }));
+    }
+    if (m.type === "chunk" && m.data)
+      r?.add(new Blob([Uint8Array.from(atob(m.data), (c) => c.charCodeAt(0))]));
+    if (m.type === "end") r?.finish();
+  });
+  // The Meet tab closed or reloaded: keep what arrived.
+  port.onDisconnect.addListener(() => r?.finish());
 });
 
-/** A picture and a tone, for tests that cannot press the toolbar button tabCapture needs. */
-function fakeTabStream(): MediaStream {
+/** A recording starts: its chunks are kept as they come, and when it ends it is uploaded or kept. */
+function begin(info: RecordInfo, stop: () => void) {
+  cfg = info.cfg;
+  const meta: Meta = {
+    sid: `ses_${Date.now()}`,
+    meetUrl: info.meetUrl,
+    sessionId: info.sessionId,
+    startedAt: Date.now(),
+    state: "recording",
+    mime: "video/mp4",
+    label: info.label,
+  };
+  let seq = 0;
+  let saving: Promise<unknown> = putMeta(meta);
+  const me = { stop };
+  current = me;
+  void say("Đang ghi…", true, meta.startedAt);
+  return {
+    add: (blob: Blob) => {
+      saving = saving.then(() => putChunk(meta.sid, seq++, blob));
+    },
+    finish: () => {
+      if (current !== me) return;
+      current = null;
+      meta.endedAt = Date.now();
+      void saving.then(async () => {
+        meta.state = "ready";
+        await putMeta(meta);
+        if (await signedIn()) await uploadSafely(meta);
+        else
+          await say(
+            "Đã lưu bản ghi trong máy. Mở “Bản ghi trong máy” để tải về, hoặc đăng nhập để upload.",
+            false,
+          );
+      });
+    },
+  };
+}
+
+/** Tests only: a picture and a tone recorded here, for tests that cannot press the toolbar button tabCapture needs. */
+function recordFake(info: RecordInfo) {
   const canvas = document.createElement("canvas");
   canvas.width = 320;
   canvas.height = 180;
   const g = canvas.getContext("2d")!;
   let n = 0;
-  setInterval(() => {
+  const timer = setInterval(() => {
     g.fillStyle = `hsl(${(n += 7) % 360} 70% 50%)`;
     g.fillRect(0, 0, 320, 180);
   }, 100);
@@ -65,92 +111,18 @@ function fakeTabStream(): MediaStream {
   const out = ctx.createMediaStreamDestination();
   osc.connect(out);
   osc.start();
-  return new MediaStream([
-    ...canvas.captureStream(10).getVideoTracks(),
-    ...out.stream.getAudioTracks(),
-  ]);
-}
-
-async function start(m: Extract<ToOffscreen, { type: "start" }>) {
-  cfg = m.cfg;
-  if (!MediaRecorder.isTypeSupported(MIME))
-    throw new Error("Chrome này chưa ghi được MP4 (cần Chrome 126 trở lên).");
-  // Select the output before tab capture mutes Meet. Never briefly play on the default speaker.
-  let tab = m.fake ? fakeTabStream() : undefined;
-  const ctx = new AudioContext();
-  let mic: MediaStream | null = null;
-  const cleanup = () => {
-    tab?.getTracks().forEach((t) => t.stop());
-    mic?.getTracks().forEach((t) => t.stop());
+  const recorder = new MediaRecorder(
+    new MediaStream([...canvas.captureStream(10).getVideoTracks(), ...out.stream.getAudioTracks()]),
+    { mimeType: MIME },
+  );
+  const r = begin(info, () => recorder.state === "recording" && recorder.stop());
+  recorder.ondataavailable = (e) => e.data.size && r.add(e.data);
+  recorder.onstop = () => {
+    clearInterval(timer);
     void ctx.close();
-    rec = null;
+    r.finish();
   };
-  try {
-    if (!m.fake) {
-      try {
-        mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true } });
-      } catch {
-        say("Không có quyền mic: chỉ ghi tiếng học sinh.");
-      }
-    }
-
-    if (m.outputLabel) await selectPlaybackDevice(ctx, m.outputLabel);
-    tab ??= await navigator.mediaDevices.getUserMedia({
-      audio: tabConstraints(m.streamId),
-      video: tabConstraints(m.streamId, { maxWidth: 1280, maxHeight: 720, maxFrameRate: 15 }),
-    } as unknown as MediaStreamConstraints);
-
-    // tabCapture mutes the tab for the teacher: play it back, and mix the teacher's own mic in (Meet never echoes it).
-    const mix = ctx.createMediaStreamDestination();
-    const tabAudio = ctx.createMediaStreamSource(new MediaStream(tab.getAudioTracks()));
-    tabAudio.connect(mix);
-    if (!m.fake) tabAudio.connect(ctx.destination);
-    if (mic) ctx.createMediaStreamSource(mic).connect(mix);
-
-    const out = new MediaStream([...tab.getVideoTracks(), ...mix.stream.getAudioTracks()]);
-    const sid = `ses_${Date.now()}`;
-    const meta: Meta = {
-      sid,
-      meetUrl: m.meetUrl,
-      sessionId: m.sessionId,
-      startedAt: Date.now(),
-      state: "recording",
-      mime: "video/mp4",
-      label: m.label,
-    };
-    await putMeta(meta);
-
-    const recorder = new MediaRecorder(out, {
-      mimeType: MIME,
-      videoBitsPerSecond: 1_000_000,
-      audioBitsPerSecond: 96_000,
-    });
-    rec = recorder;
-    let seq = 0;
-    recorder.ondataavailable = (e) => {
-      if (e.data.size) putChunk(sid, seq++, e.data);
-    };
-    recorder.onstop = async () => {
-      cleanup();
-      meta.endedAt = Date.now();
-      await new Promise((r) => setTimeout(r, 300)); // let the last chunk reach the database
-      meta.state = "ready";
-      await putMeta(meta);
-      if (await signedIn()) await uploadSafely(meta);
-      else
-        say(
-          "Đã lưu bản ghi trong máy. Mở “Bản ghi trong máy” để tải về, hoặc đăng nhập để upload.",
-          false,
-        );
-    };
-    // The Meet tab closing or the call ending ends the video track: stop and save.
-    tab.getVideoTracks()[0].onended = () => recorder.state !== "inactive" && recorder.stop();
-    recorder.start(5000);
-    say("Đang ghi…", true, meta.startedAt);
-  } catch (error) {
-    cleanup();
-    throw error;
-  }
+  recorder.start(5000);
 }
 
 const uploading = new Set<string>();
@@ -255,7 +227,7 @@ async function upload(meta: Meta) {
 
 async function recover(c: Config, doUpload: boolean) {
   cfg = c;
-  if (rec && rec.state !== "inactive") return; // a recording is running: its chunks are not leftovers
+  if (current) return; // a recording is running: its chunks are not leftovers
   for (const meta of await allMeta()) {
     if (meta.state === "recording") {
       // The crash cut it short: the end is a guess from the chunks (5 s each) so the duration stays sane later.

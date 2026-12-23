@@ -99,12 +99,10 @@ const startRecording = async (context: BrowserContext, id: string, token?: strin
     ([apiBase, token, meetUrl]) =>
       chrome.runtime.sendMessage({
         target: "offscreen",
-        type: "start",
-        streamId: "",
+        type: "fake",
         meetUrl,
         sessionId: "ses_picked",
         cfg: { apiBase, token },
-        fake: true,
       }),
     [base, token, MEET],
   );
