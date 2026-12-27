@@ -12,6 +12,9 @@ const MEET = "https://meet.google.com/abc-defg-hij";
 // --- the fake API + Drive -----------------------------------------------------------------------------------------
 let base = "";
 const drive = { bytes: 0, head: Buffer.alloc(0) as Buffer, done: false, starts: 0 };
+let topic: unknown; // what the last upload said the lesson was about
+let folder = "folder12345"; // the API's answer for Drive; "youtube-video" when it sends the video to YouTube
+let cut = false; // the next piece loses its connection half way
 let failComplete = false; // the API answers 500 to "complete" while set
 const completed: { path: string; body: Record<string, unknown> }[] = [];
 const resetRun = () => {
@@ -19,6 +22,9 @@ const resetRun = () => {
   drive.head = Buffer.alloc(0) as Buffer;
   drive.done = false;
   drive.starts = 0;
+  topic = undefined;
+  folder = "folder12345";
+  cut = false;
   failComplete = false;
   completed.length = 0;
 };
@@ -41,6 +47,10 @@ const server = createServer(async (req, res) => {
     // the pre-authorised upload URL: no password on it, like Drive's
     const m = /bytes (\d+)-(\d+)\/(\d+)/.exec(String(req.headers["content-range"]));
     if (!m) return send(308);
+    if (cut) {
+      cut = false;
+      return void req.socket.destroy();
+    }
     if (Number(m[1]) === 0) {
       drive.head = body.subarray(0, 8);
       drive.starts++;
@@ -59,9 +69,10 @@ const server = createServer(async (req, res) => {
     assert.equal(sent.mimeType, "video/mp4");
     assert.equal(sent.sessionId, "ses_picked");
     assert.ok(Number(sent.size) > 0);
+    topic = sent.topic;
     return send(200, {
       sessionId: "ses_picked",
-      folderId: "folder12345",
+      folderId: folder,
       uploadUrl: `${base}/drive/up`,
     });
   }
@@ -102,6 +113,8 @@ const startRecording = async (context: BrowserContext, id: string, token?: strin
         type: "fake",
         meetUrl,
         sessionId: "ses_picked",
+        label: "IELTS K1 · Buổi 3",
+        topic: "Unit 1",
         cfg: { apiBase, token },
       }),
     [base, token, MEET],
@@ -123,7 +136,7 @@ const checkUploaded = () => {
   assert.equal(drive.head.toString("latin1", 4, 8), "ftyp", "it is an MP4 file (ftyp box)");
   assert.equal(completed.length, 1, "the API was told once");
   assert.equal(completed[0].body.fileId, "file123456");
-  assert.equal(completed[0].body.folderId, "folder12345");
+  assert.equal(completed[0].body.folderId, folder);
   assert.ok(Number(completed[0].body.durationSeconds) >= 5, "duration comes from the recording");
 };
 
@@ -133,11 +146,22 @@ async function main() {
 
   // 1. record, stop, upload
   let { context, id } = await launch();
+  folder = "youtube-video"; // this one goes to YouTube, with a connection that drops and a topic put right on the way
+  cut = true;
   let { popup } = await startRecording(context, id, TOKEN);
+  await popup.waitForSelector("#topicbox:not([hidden])");
+  assert.equal(await popup.inputValue("#topic"), "Unit 1", "the popup shows the running topic");
+  await popup.fill("#topic", "Time to Talk unit 3");
+  if (process.env.SHOTS) {
+    await popup.setViewportSize({ width: 340, height: 420 });
+    await popup.screenshot({ path: `${process.env.SHOTS}/popup.png` });
+  }
   await new Promise((r) => setTimeout(r, 12_000)); // more than two 5 s chunks
   await popup.evaluate(() => chrome.runtime.sendMessage({ target: "offscreen", type: "stop" }));
   await until("upload after Stop", () => completed.length > 0);
   checkUploaded();
+  assert.equal(topic, "Time to Talk unit 3", "the topic as last written goes with the video");
+  assert.equal(cut, false, "the connection was dropped once, and the upload went on");
   console.log("ok  record -> stop -> upload", `(${drive.bytes} bytes)`);
   await context.close();
 
@@ -216,6 +240,11 @@ async function main() {
   assert.match(row, /Chờ upload/, "the recordings page lists it as waiting");
   assert.match(row, /\d+(,\d)? (KB|MB)/, "with its size");
   assert.match(row, /abc-defg-hij/, "and its Meet");
+  await manager.fill("#rows input.topic", "Unit 5");
+  await manager.reload();
+  await manager.waitForSelector("#rows input.topic");
+  assert.equal(await manager.inputValue("#rows input.topic"), "Unit 5", "the topic is kept");
+  if (process.env.SHOTS) await manager.screenshot({ path: `${process.env.SHOTS}/recordings.png` });
   await manager.close();
   await new Promise((r) => setTimeout(r, 1_500));
   assert.equal(drive.done, false, "nothing reached Drive without a sign-in");
@@ -243,6 +272,7 @@ async function main() {
   await popup.evaluate((sid) => chrome.runtime.sendMessage({ type: "upload", sid }), metas[0].sid);
   await until("upload from the popup", () => completed.length > 0);
   checkUploaded();
+  assert.equal(topic, "Unit 5", "the topic written on the recordings page goes with the video");
   console.log("ok  kept recording -> sign in -> upload", `(${drive.bytes} bytes)`);
   await context.close();
 

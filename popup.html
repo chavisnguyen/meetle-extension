@@ -88,7 +88,18 @@
   [hidden] {
     display: none !important;
   }
+  #topicbox {
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  #topicbox input {
+    margin-top: 4px;
+    font-size: 14px;
+    color: var(--ink);
+  }
   button,
+  input,
   select {
     width: 100%;
     box-sizing: border-box;
@@ -159,15 +170,17 @@
 <main>
   <p id="cls"></p>
   <select id="ses" hidden></select>
+  <label id="topicbox" hidden
+    >Nội dung buổi học (không bắt buộc)
+    <input id="topic" maxlength="60" placeholder="VD: Time to Talk unit 3" autocomplete="off"
+  /></label>
   <button id="go" hidden>Ghi lại tab này</button><button id="stop" hidden>Dừng ghi</button>
   <p id="st"></p>
   <button id="manage" class="link">
     <span>Bản ghi trong máy (<span id="count">0</span>)</span><span>›</span>
   </button>
   <div id="login" hidden>
-    <p class="note">
-      Giáo viên: đăng nhập Google để upload bản ghi lên Drive. Ghi hình không cần đăng nhập.
-    </p>
+    <p class="note">Giáo viên: đăng nhập Google để upload bản ghi. Ghi hình không cần đăng nhập.</p>
     <button id="signin">
       <svg viewBox="0 0 48 48" aria-hidden="true">
         <path

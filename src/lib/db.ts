@@ -39,5 +39,12 @@ export const getChunks = async (sid: string) =>
 export const dropChunks = (sid: string) =>
   run("chunks", "readwrite", (s) => s.delete(ofSession(sid)));
 export const putMeta = (m: Meta) => run("meta", "readwrite", (s) => s.put(m));
+/** Changes only the topic, and only of a recording that is still there: an upload may have just finished with it. */
+export const setTopic = (sid: string, topic: string) =>
+  run("meta", "readwrite", (s) => {
+    const r = s.get(sid) as IDBRequest<Meta | undefined>;
+    r.onsuccess = () => r.result && s.put({ ...r.result, topic });
+    return r;
+  });
 export const deleteMeta = (sid: string) => run("meta", "readwrite", (s) => s.delete(sid));
 export const allMeta = () => run<Meta[]>("meta", "readonly", (s) => s.getAll());

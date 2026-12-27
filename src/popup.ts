@@ -1,7 +1,7 @@
 import { signIn, storedToken, tokenEmail } from "./lib/account";
 import { allMeta } from "./lib/db";
 import { formatClock } from "./lib/format";
-import { DEFAULT_API, type Config, type ToBackground } from "./lib/types";
+import { DEFAULT_API, type Config, type ToBackground, type ToOffscreen } from "./lib/types";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const MEET = "https://meet.google.com/";
@@ -18,6 +18,7 @@ interface Lessons {
 let ready = false; // this Meet is known (or the lookup was skipped): the record button may show
 let signedIn = false;
 let className = "";
+let running = false;
 let clock: ReturnType<typeof setInterval> | undefined;
 
 const show = async () => {
@@ -37,8 +38,18 @@ const show = async () => {
   $("go").hidden = !ready || !!s.recording;
   $("stop").hidden = !s.recording;
   $("stop").textContent = signedIn ? "Dừng & upload" : "Dừng & lưu";
-  const kept = (await allMeta()).filter((m) => m.state !== "uploaded").length;
-  $("count").textContent = String(kept);
+  const kept = (await allMeta()).filter((m) => m.state !== "uploaded");
+  $("count").textContent = String(kept.length);
+  // The topic names a lesson's video, so only a class's recording has one. It can still be written, or put right,
+  // while recording: stopping uploads at once.
+  const topic = $<HTMLInputElement>("topic");
+  const now = s.recording
+    ? kept.filter((m) => m.state === "recording").sort((a, b) => b.startedAt - a.startedAt)[0]
+    : undefined;
+  $("topicbox").hidden = s.recording ? !now?.label : !className;
+  if (now && !running) topic.value = now.topic ?? "";
+  if (!s.recording && running) topic.value = ""; // the next recording is another lesson's
+  running = !!s.recording && (running || !!now);
 };
 chrome.storage.onChanged.addListener(show);
 
@@ -82,7 +93,7 @@ async function loadLessons() {
     if (r.status === 401) r = await ask(true); // the token expired or was revoked: sign in again once
     if (r.status === 401 || r.status === 403) {
       note(
-        "Email này chưa có trong danh sách giáo viên đang dạy: vẫn ghi và tải về được, nhưng không upload lên Drive.",
+        "Email này chưa có trong danh sách giáo viên đang dạy: vẫn ghi và tải về được, nhưng không upload.",
         true,
       );
       ready = true;
@@ -120,7 +131,7 @@ async function loadLessons() {
   }
 }
 
-// The recorder is always there; signing in only adds the lesson list and the upload to Drive.
+// The recorder is always there; signing in only adds the lesson list and the upload.
 async function init() {
   const token = await storedToken();
   signedIn = !!token;
@@ -170,9 +181,19 @@ $("go").onclick = async () => {
     type: "start",
     sessionId: list.value,
     label: [className, lesson].filter(Boolean).join(" · ") || undefined,
+    topic: className ? $<HTMLInputElement>("topic").value : undefined,
     tab: { id: tab.id, url: tab.url },
   };
   const r = (await chrome.runtime.sendMessage(m)) as { error?: string } | undefined;
   if (r?.error) $("st").textContent = r.error;
+};
+$("topic").oninput = () => {
+  if (!running) return; // it goes along when the recording starts
+  const topic = $<HTMLInputElement>("topic").value;
+  void chrome.runtime.sendMessage({
+    target: "offscreen",
+    type: "topic",
+    topic,
+  } satisfies ToOffscreen);
 };
 $("stop").onclick = () => chrome.runtime.sendMessage({ type: "stop" } satisfies ToBackground);
