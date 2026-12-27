@@ -1,5 +1,5 @@
 // Keeps the recording the Meet tab makes (meet-main.ts records there, meet-relay.ts sends it here over a port), chunk
-// by chunk into IndexedDB. Recording needs no sign-in: when it ends, the recording is uploaded to Drive only if
+// by chunk into IndexedDB. Recording needs no sign-in: when it ends, the recording is uploaded only if
 // someone is signed in, else it is kept for the recordings page (download, or sign in and upload). Also finishes any
 // recording a crash left behind.
 import { putChunk, getChunks, dropChunks, putMeta, deleteMeta, allMeta } from "./lib/db";
@@ -10,8 +10,8 @@ import { uploadBlob } from "./lib/upload";
 const MIME = "video/mp4;codecs=avc1.64001F,mp4a.40.2"; // the same as meet-main.ts
 const kind = (m: Meta) => m.mime ?? "video/webm";
 const ext = (m: Meta) => (kind(m) === "video/mp4" ? "mp4" : "webm");
-/** The recording running now: how to ask its Meet tab to stop. */
-let current: { stop: () => void } | null = null;
+/** The recording running now: how to ask its Meet tab to stop, and to change its video's title. */
+let current: { stop: () => void; title: (text: string) => void } | null = null;
 let cfg: Config;
 
 const say = (text: string, recording?: boolean, since?: number) =>
@@ -28,6 +28,7 @@ chrome.runtime.onMessage.addListener((m: ToOffscreen) => {
   if (m.target !== "offscreen") return;
   if (m.type === "fake" && !current) recordFake(m);
   if (m.type === "stop") current?.stop();
+  if (m.type === "title") current?.title(m.title);
   if (m.type === "upload") {
     cfg = m.cfg;
     void uploadKept(m.sid);
@@ -67,10 +68,17 @@ function begin(info: RecordInfo, stop: () => void) {
     state: "recording",
     mime: "video/mp4",
     label: info.label,
+    title: info.title,
   };
   let seq = 0;
   let saving: Promise<unknown> = putMeta(meta);
-  const me = { stop };
+  const me = {
+    stop,
+    title: (text: string) => {
+      meta.title = text;
+      saving = saving.then(() => putMeta(meta));
+    },
+  };
   current = me;
   void say("Đang ghi…", true, meta.startedAt);
   return {
@@ -131,7 +139,7 @@ const uploading = new Set<string>();
 async function uploadSafely(meta: Meta) {
   if (uploading.has(meta.sid)) return;
   uploading.add(meta.sid);
-  say("Đang upload lên Drive…", false);
+  say("Đang upload…", false);
   try {
     if (meta.error) {
       delete meta.error;
@@ -197,6 +205,7 @@ async function upload(meta: Meta) {
       startedAt: meta.startedAt,
       size: blob.size,
       mimeType: kind(meta),
+      title: meta.title?.trim() || undefined, // left out when empty: the API names the video then
     });
     if (!r.ok) throw new Error(`API trả ${r.status}`);
     const { sessionId, folderId, uploadUrl } = (await r.json()) as {
@@ -205,7 +214,7 @@ async function upload(meta: Meta) {
       uploadUrl: string;
     };
     const file = await uploadBlob(uploadUrl, blob, (p) => say(`Upload ${Math.round(p * 100)}%`));
-    // On Drive. Remember it before telling the API: if that call fails, the retry must not send the video again.
+    // Uploaded. Remember it before telling the API: if that call fails, the retry must not send the video again.
     meta.drive = { sessionId, folderId, fileId: file.id };
     await putMeta(meta);
   }
@@ -217,12 +226,12 @@ async function upload(meta: Meta) {
       fileId,
       durationSeconds: Math.round(((meta.endedAt ?? Date.now()) - meta.startedAt) / 1000),
     });
-    if (!ok.ok) throw new Error(`video đã lên Drive nhưng API trả ${ok.status}`);
+    if (!ok.ok) throw new Error(`video đã upload nhưng API trả ${ok.status}`);
   }
   // Everything is done: nothing is kept in the browser.
   await dropChunks(meta.sid);
   await deleteMeta(meta.sid);
-  say("Đã upload lên Drive và xoá khỏi máy.");
+  say("Đã upload và xoá khỏi máy.");
 }
 
 async function recover(c: Config, doUpload: boolean) {

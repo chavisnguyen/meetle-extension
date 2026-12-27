@@ -1,6 +1,6 @@
 // The page that manages the recordings kept in the browser: everything the popup is too small to show.
 import { signIn, storedToken, tokenEmail } from "./lib/account";
-import { allMeta, deleteMeta, dropChunks, getChunks } from "./lib/db";
+import { allMeta, deleteMeta, dropChunks, getChunks, setTitle } from "./lib/db";
 import { formatBytes, formatClock } from "./lib/format";
 import type { Meta, ToBackground } from "./lib/types";
 
@@ -61,16 +61,31 @@ function stateText(m: Meta, isLive: boolean): HTMLElement {
   } else if (m.error) {
     td.className = "err";
     td.textContent = `Upload lỗi: ${m.error}`;
-  } else if (m.drive)
-    td.textContent = "Đã lên Drive, chưa báo cho hệ thống (bấm Upload để hoàn tất)";
+  } else if (m.drive) td.textContent = "Đã upload, chưa báo cho hệ thống (bấm Upload để hoàn tất)";
   else if (m.state === "recording") td.textContent = "Dở dang (Chrome tắt giữa chừng)";
   else td.textContent = m.saved ? "Đã tải về, chưa upload" : "Chờ upload";
   return td;
 }
 
+/** The lesson, and (until its video is uploaded) the title its video will have on YouTube. */
+function lessonCell(m: Meta, isLive: boolean): HTMLElement {
+  const td = cell(m.label || (m.sessionId ? m.sessionId : "—"));
+  if (!m.label || m.drive || isLive) return td; // the popup is where a running recording's title is written
+  const input = document.createElement("input");
+  input.className = "title";
+  input.maxLength = 100;
+  input.placeholder = "Tên video";
+  input.setAttribute("aria-label", "Tên video");
+  input.value = m.title ?? "";
+  input.oninput = () => void setTitle(m.sid, input.value);
+  td.append(input);
+  return td;
+}
+
 async function render() {
+  if (document.activeElement?.classList.contains("title")) return; // someone is typing in the table
   const every = await allMeta();
-  // Rows an older version left for recordings already on Drive: nothing to show or keep.
+  // Rows an older version left for recordings already uploaded: nothing to show or keep.
   for (const m of every.filter((r) => r.state === "uploaded")) await deleteMeta(m.sid);
   const metas = every
     .filter((m) => m.state !== "uploaded")
@@ -96,7 +111,7 @@ async function render() {
       cell(when(m.startedAt), "num"),
       dur,
       cell(size ? formatBytes(size) : "—", "num"),
-      cell(m.label || (m.sessionId ? m.sessionId : "—")),
+      lessonCell(m, isLive),
       cell(meetCode(m.meetUrl)),
       stateText(m, isLive),
     );
@@ -132,7 +147,7 @@ async function render() {
         "Xoá",
         async () => {
           const warn = m.drive
-            ? "Video đã nằm trên Drive. Xoá bản trong máy?"
+            ? "Video đã upload. Xoá bản trong máy?"
             : "Xoá bản ghi này khỏi trình duyệt? Không khôi phục được.";
           if (!confirm(warn)) return;
           await dropChunks(m.sid);

@@ -55,6 +55,18 @@ describe("uploadBlob", () => {
     vi.useRealTimers();
   });
 
+  it("goes on from what the server kept when that is less than was sent", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (_u: string, init: RequestInit) => {
+      calls.push((init.headers as Record<string, string>)["Content-Range"]);
+      return calls.length === 1
+        ? reply(308, {}, { Range: "bytes=0-262143" })
+        : reply(200, { id: "file3" });
+    });
+    expect((await uploadBlob("u", new Blob([new Uint8Array(STEP + 5)]))).id).toBe("file3");
+    expect(calls[1]).toMatch(/^bytes 262144-/);
+  });
+
   it("gives up after repeated failures", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("fetch", async () => {

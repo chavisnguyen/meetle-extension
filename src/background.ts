@@ -62,6 +62,7 @@ async function startRecording(m: Extract<ToBackground, { type: "start" }>) {
     meetUrl: m.tab.url,
     sessionId: m.sessionId,
     label: m.label,
+    title: m.title,
     cfg: await config(),
   };
   try {

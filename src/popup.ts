@@ -1,7 +1,7 @@
 import { signIn, storedToken, tokenEmail } from "./lib/account";
 import { allMeta } from "./lib/db";
 import { formatClock } from "./lib/format";
-import { DEFAULT_API, type Config, type ToBackground } from "./lib/types";
+import { DEFAULT_API, type Config, type ToBackground, type ToOffscreen } from "./lib/types";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const MEET = "https://meet.google.com/";
@@ -11,13 +11,16 @@ interface Lessons {
   className: string;
   other?: boolean; // the Meet is no class's: it is recorded into the "Other" folder
   suggestedId: string;
-  sessions: { id: string; title: string; scheduledAt: string }[];
+  /** `videoTitle` is the start of the video's title, "A1 K5 - Buổi 07"; an older API does not send it. */
+  sessions: { id: string; title: string; scheduledAt: string; videoTitle?: string }[];
 }
 
 // The popup only starts and stops a recording; the recordings kept in the browser are managed on their own page.
 let ready = false; // this Meet is known (or the lookup was skipped): the record button may show
 let signedIn = false;
 let className = "";
+let running = false;
+let prefill = ""; // what the title box was filled with for the chosen lesson
 let clock: ReturnType<typeof setInterval> | undefined;
 
 const show = async () => {
@@ -37,8 +40,18 @@ const show = async () => {
   $("go").hidden = !ready || !!s.recording;
   $("stop").hidden = !s.recording;
   $("stop").textContent = signedIn ? "Dừng & upload" : "Dừng & lưu";
-  const kept = (await allMeta()).filter((m) => m.state !== "uploaded").length;
-  $("count").textContent = String(kept);
+  const kept = (await allMeta()).filter((m) => m.state !== "uploaded");
+  $("count").textContent = String(kept.length);
+  // Only a class's recording goes to YouTube, so only that has a title. It can still be written, or put right,
+  // while recording: stopping uploads at once.
+  const title = $<HTMLInputElement>("title");
+  const now = s.recording
+    ? kept.filter((m) => m.state === "recording").sort((a, b) => b.startedAt - a.startedAt)[0]
+    : undefined;
+  $("titlebox").hidden = s.recording ? !now?.label : !className;
+  if (now && !running) title.value = now.title ?? "";
+  if (!s.recording && running) title.value = prefill; // the next recording has its own title
+  running = !!s.recording && (running || !!now);
 };
 chrome.storage.onChanged.addListener(show);
 
@@ -49,12 +62,21 @@ const note = (text: string, warn = false) => {
   $("cls").textContent = text;
 };
 
+/** Fills in the start of the title for the chosen lesson, and keeps what the teacher already wrote after it. */
+function fillTitle(videoTitle = "") {
+  const next = videoTitle && `${videoTitle} - `;
+  const title = $<HTMLInputElement>("title");
+  if (!running && title.value.startsWith(prefill))
+    title.value = next + title.value.slice(prefill.length);
+  prefill = next;
+}
+
 // Ask the server which lesson this Meet is: its guess is pre-selected, the teacher only changes it when it is wrong.
 async function loadLessons() {
   ready = false;
   className = "";
   $("ses").hidden = true;
-  void show();
+  await show(); // knows if a recording is running: its title must not be filled in anew
   const tab = await activeTab();
   if (!tab.url?.startsWith(MEET)) {
     note("Mở tab Google Meet của buổi học, rồi bấm lại biểu tượng extension.");
@@ -82,7 +104,7 @@ async function loadLessons() {
     if (r.status === 401) r = await ask(true); // the token expired or was revoked: sign in again once
     if (r.status === 401 || r.status === 403) {
       note(
-        "Email này chưa có trong danh sách giáo viên đang dạy: vẫn ghi và tải về được, nhưng không upload lên Drive.",
+        "Email này chưa có trong danh sách giáo viên đang dạy: vẫn ghi và tải về được, nhưng không upload.",
         true,
       );
       ready = true;
@@ -109,6 +131,9 @@ async function loadLessons() {
       o.selected = s.id === d.suggestedId;
       list.append(o);
     }
+    const fill = () => fillTitle(d.sessions.find((s) => s.id === list.value)?.videoTitle);
+    list.onchange = fill;
+    fill();
     list.hidden = false;
     ready = true;
     void show();
@@ -120,7 +145,7 @@ async function loadLessons() {
   }
 }
 
-// The recorder is always there; signing in only adds the lesson list and the upload to Drive.
+// The recorder is always there; signing in only adds the lesson list and the upload.
 async function init() {
   const token = await storedToken();
   signedIn = !!token;
@@ -170,9 +195,19 @@ $("go").onclick = async () => {
     type: "start",
     sessionId: list.value,
     label: [className, lesson].filter(Boolean).join(" · ") || undefined,
+    title: className ? $<HTMLInputElement>("title").value : undefined,
     tab: { id: tab.id, url: tab.url },
   };
   const r = (await chrome.runtime.sendMessage(m)) as { error?: string } | undefined;
   if (r?.error) $("st").textContent = r.error;
+};
+$("title").oninput = () => {
+  if (!running) return; // it goes along when the recording starts
+  const title = $<HTMLInputElement>("title").value;
+  void chrome.runtime.sendMessage({
+    target: "offscreen",
+    type: "title",
+    title,
+  } satisfies ToOffscreen);
 };
 $("stop").onclick = () => chrome.runtime.sendMessage({ type: "stop" } satisfies ToBackground);

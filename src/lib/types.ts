@@ -18,9 +18,11 @@ export interface Meta {
   mime?: "video/mp4" | "video/webm";
   /** What the teacher picked in the popup, to recognise the recording later: "IELTS K1 · Buổi 3 · 29/11 19:00". */
   label?: string;
+  /** The video's title on YouTube. The teacher may write it until the upload starts; empty = the API names it. */
+  title?: string;
   /** Why the last upload failed; cleared by the next try. */
   error?: string;
-  /** Set once the video is on Drive: a retry then only tells the API, it never uploads the video a second time. */
+  /** Set once the video is uploaded (to YouTube or Drive: the API's choice, `folderId` says which): a retry then only tells the API, it never uploads the video a second time. */
   drive?: { sessionId: string; folderId: string; fileId: string };
   /** The teacher saved a copy to disk: a recovery at startup does not upload it behind their back. */
   saved?: boolean;
@@ -31,6 +33,7 @@ export interface RecordInfo {
   meetUrl: string;
   sessionId: string;
   label?: string;
+  title?: string;
   cfg: Config;
 }
 
@@ -38,15 +41,23 @@ export type ToOffscreen =
   /** Tests only: record a generated picture and tone in the offscreen page, as if from a Meet tab. */
   | ({ target: "offscreen"; type: "fake" } & RecordInfo)
   | { target: "offscreen"; type: "stop" }
+  /** The teacher changed the running recording's title. */
+  | { target: "offscreen"; type: "title"; title: string }
   /** Upload one kept recording (the popup's button). */
   | { target: "offscreen"; type: "upload"; sid: string; cfg: Config }
   /** Hand one kept recording to the browser as a file download. */
   | { target: "offscreen"; type: "export"; sid: string }
-  /** Finish what a crash left behind; `upload` also sends it to Drive (only when someone is signed in). */
+  /** Finish what a crash left behind; `upload` also uploads it (only when someone is signed in). */
   | { target: "offscreen"; type: "recover"; cfg: Config; upload?: boolean };
 
 export type ToBackground =
-  | { type: "start"; tab: { id: number; url: string }; sessionId: string; label?: string }
+  | {
+      type: "start";
+      tab: { id: number; url: string };
+      sessionId: string;
+      label?: string;
+      title?: string;
+    }
   | { type: "stop" }
   /** `since` (ms since epoch) comes with the message that starts a recording, for the popup's clock. */
   | { type: "status"; text: string; recording?: boolean; since?: number }

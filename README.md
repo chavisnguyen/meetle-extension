@@ -5,7 +5,7 @@ Extension Chrome ghi hình buổi học trên **Google Meet** của [englishmail
 Hai việc tách riêng:
 
 1. **Ghi hình: ai cũng dùng được, không cần đăng nhập.** Bản ghi nằm trong trình duyệt (IndexedDB), bạn tải về thành file `.mp4`.
-2. **Upload lên Google Drive: cần đăng nhập** bằng Google của giáo viên (email nằm trong danh sách giáo viên đang dạy do admin quản lý). Đã đăng nhập thì dừng ghi là tự upload.
+2. **Upload lên YouTube hoặc Google Drive: cần đăng nhập** bằng Google của giáo viên (email nằm trong danh sách giáo viên đang dạy do admin quản lý). Đã đăng nhập thì dừng ghi là tự upload.
 
 Ghi ngay trong trình duyệt của giáo viên nên không cần ai vào phòng thêm. Lớp 1-1 vẫn là cuộc gọi 2 người, không dính giới hạn 60 phút của Meet dành cho cuộc gọi từ 3 người.
 
@@ -28,11 +28,11 @@ Chrome sẽ hiện cảnh báo "extension chế độ nhà phát triển" mỗi 
 2. Xong bấm **Dừng & lưu**. Đóng tab Meet giữa chừng cũng tự dừng và lưu.
 3. Trong popup bấm **Bản ghi trong máy**: một tab riêng mở ra, liệt kê mọi bản ghi (ngày giờ, thời lượng, dung lượng, buổi học, Meet, trạng thái). Bấm **Xem** để xem lại, **Tải về** để lấy file `.mp4`, **Xoá** khi không cần nữa. Bản ghi nằm trong trình duyệt tới khi bạn xoá hoặc upload xong (upload xong thì tự xoá khỏi máy), nên tải về xong hãy xoá để khỏi chiếm ổ đĩa.
 
-**Giáo viên (upload lên Drive):**
+**Giáo viên (tự upload):**
 
 1. Bấm biểu tượng extension, chọn **Đăng nhập bằng Google** bằng tài khoản giáo viên. Email phải có trong danh sách giáo viên đang dạy, nếu không popup báo lỗi (vẫn ghi và tải về được).
-2. Khi đã đăng nhập, popup nhận ra lớp của Meet và gợi ý buổi học gần giờ nhất; nếu sai thì chọn lại. Bấm **Ghi lại tab này**.
-3. Học xong bấm **Dừng & upload** và chờ "Đã upload lên Drive".
+2. Khi đã đăng nhập, popup nhận ra lớp của Meet và gợi ý buổi học gần giờ nhất; nếu sai thì chọn lại. Ô **Tên video trên YouTube** điền sẵn "Lớp - Buổi số - ": ghi tiếp nội dung (ví dụ "Time to Talk unit 3") hoặc sửa cả tên tuỳ ý. Sửa được tới lúc bấm dừng. Bấm **Ghi lại tab này**.
+3. Học xong bấm **Dừng & upload** và chờ "Đã upload và xoá khỏi máy".
 4. Quên đăng nhập lúc ghi cũng không sao: đăng nhập sau rồi bấm **Upload** ở bản ghi trong danh sách.
 
 Meet không thuộc lớp nào trong hệ thống vẫn ghi được. Popup sẽ cảnh báo và bản ghi vào thư mục **Other** trên Drive.
@@ -41,7 +41,7 @@ Trình duyệt tắt đột ngột hay mất mạng: video vẫn nằm trong Chr
 
 Khi đang ghi, popup hiện đồng hồ (`● Đang ghi 12:34`) và biểu tượng extension có chữ **REC** để biết đang ghi mà không cần mở popup.
 
-**Máy chủ (api.englishmaile.com) lỗi:** ghi hình và tải về vẫn chạy bình thường. Chỉ upload và đăng nhập cần máy chủ. Upload không được thì bản ghi vẫn ở lại trong máy, trang **Bản ghi trong máy** ghi rõ lý do, bấm **Upload** để thử lại khi máy chủ sống lại. Nếu video đã lên Drive mà máy chủ lỗi ở bước báo cuối, thử lại chỉ báo lại cho máy chủ, không upload lại video.
+**Máy chủ (api.englishmaile.com) lỗi:** ghi hình và tải về vẫn chạy bình thường. Chỉ upload và đăng nhập cần máy chủ. Upload không được thì bản ghi vẫn ở lại trong máy, trang **Bản ghi trong máy** ghi rõ lý do, bấm **Upload** để thử lại khi máy chủ sống lại. Nếu video đã upload mà máy chủ lỗi ở bước báo cuối, thử lại chỉ báo lại cho máy chủ, không upload lại video.
 
 ## Cập nhật
 
@@ -53,11 +53,11 @@ Extension không tự cập nhật. Chân popup ghi số phiên bản đang cài
 - `src/meet-main.ts`: chạy ngay trong trang Meet và ghi ở đó: hình là tab capture chỉ lấy video (Chrome không tắt tiếng tab, extension không phát lại gì ra loa), tiếng là chính tiếng Meet nhận (học viên) và gửi đi (giáo viên, đã qua khử vang của Meet, im khi tắt mic).
 - `src/meet-relay.ts`: chuyển từng đoạn ghi từ trang Meet sang offscreen.
 - `src/offscreen.ts`: lưu từng đoạn vào IndexedDB. Dừng ghi thì upload nếu đã đăng nhập, không thì giữ lại cho trang quản lý. Cũng làm các việc tải về, upload lại, và hoàn tất bản dở dang khi Chrome mở lại.
-- `src/lib/upload.ts`: upload Drive kiểu resumable. Video đi thẳng từ trình duyệt lên Drive, không qua máy chủ.
+- `src/lib/upload.ts`: upload kiểu resumable của Google (YouTube và Drive giống nhau). Video đi thẳng từ trình duyệt, không qua máy chủ.
 - `src/popup.ts`, `popup.html`: bắt đầu/dừng ghi, đồng hồ, chọn buổi học, nút mở trang quản lý.
 - `src/recordings.ts`, `recordings.html`: trang quản lý bản ghi trong máy (xem, tải về, upload, xoá).
 
-Đăng nhập: `chrome.identity.launchWebAuthFlow` mở `api.englishmaile.com/extension/login`, chuyển sang Google, rồi về lại API. API chỉ cho email của giáo viên đang dạy vào và đưa cho extension một token riêng (30 ngày), kèm trong mọi lệnh gọi sau đó. Extension không cầm thông tin đăng nhập Drive nào: API tạo sẵn link upload.
+Đăng nhập: `chrome.identity.launchWebAuthFlow` mở `api.englishmaile.com/extension/login`, chuyển sang Google, rồi về lại API. API chỉ cho email của giáo viên đang dạy vào và đưa cho extension một token riêng (30 ngày), kèm trong mọi lệnh gọi sau đó. Extension không cầm quyền vào YouTube hay Drive nào: API tạo sẵn link upload.
 
 API (`/extension/*`):
 
@@ -65,8 +65,8 @@ API (`/extension/*`):
 | ---------------------------------------- | -------------------------------------------------------------------------------------- |
 | `GET /extension/login?redirect=`         | bắt đầu đăng nhập Google, cuối cùng redirect về extension với `#token=` hoặc `?error=` |
 | `GET /extension/sessions?meetUrl=`       | lớp của link Meet và các buổi quanh hôm nay (`other: true` nếu không thuộc lớp nào)    |
-| `POST /extension/uploads`                | tạo thư mục Drive và link upload cho bản ghi                                           |
-| `POST /extension/sessions/{id}/complete` | đánh dấu buổi học đã ghi, kèm link Drive                                               |
+| `POST /extension/uploads`                | link upload cho bản ghi: lên YouTube hoặc Drive do API quyết định; nhận thêm `title`   |
+| `POST /extension/sessions/{id}/complete` | đánh dấu buổi học đã ghi, kèm link video                                               |
 
 ## Phát triển
 
