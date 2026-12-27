@@ -10,8 +10,8 @@ import { uploadBlob } from "./lib/upload";
 const MIME = "video/mp4;codecs=avc1.64001F,mp4a.40.2"; // the same as meet-main.ts
 const kind = (m: Meta) => m.mime ?? "video/webm";
 const ext = (m: Meta) => (kind(m) === "video/mp4" ? "mp4" : "webm");
-/** The recording running now: how to ask its Meet tab to stop, and to note what the lesson is about. */
-let current: { stop: () => void; topic: (text: string) => void } | null = null;
+/** The recording running now: how to ask its Meet tab to stop, and to change its video's title. */
+let current: { stop: () => void; title: (text: string) => void } | null = null;
 let cfg: Config;
 
 const say = (text: string, recording?: boolean, since?: number) =>
@@ -28,7 +28,7 @@ chrome.runtime.onMessage.addListener((m: ToOffscreen) => {
   if (m.target !== "offscreen") return;
   if (m.type === "fake" && !current) recordFake(m);
   if (m.type === "stop") current?.stop();
-  if (m.type === "topic") current?.topic(m.topic);
+  if (m.type === "title") current?.title(m.title);
   if (m.type === "upload") {
     cfg = m.cfg;
     void uploadKept(m.sid);
@@ -68,14 +68,14 @@ function begin(info: RecordInfo, stop: () => void) {
     state: "recording",
     mime: "video/mp4",
     label: info.label,
-    topic: info.topic,
+    title: info.title,
   };
   let seq = 0;
   let saving: Promise<unknown> = putMeta(meta);
   const me = {
     stop,
-    topic: (text: string) => {
-      meta.topic = text;
+    title: (text: string) => {
+      meta.title = text;
       saving = saving.then(() => putMeta(meta));
     },
   };
@@ -205,7 +205,7 @@ async function upload(meta: Meta) {
       startedAt: meta.startedAt,
       size: blob.size,
       mimeType: kind(meta),
-      topic: meta.topic?.trim() || undefined, // left out when empty: an API from before topics refuses the field
+      title: meta.title?.trim() || undefined, // left out when empty: the API names the video then
     });
     if (!r.ok) throw new Error(`API trả ${r.status}`);
     const { sessionId, folderId, uploadUrl } = (await r.json()) as {

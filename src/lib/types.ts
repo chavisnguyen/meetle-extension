@@ -18,8 +18,8 @@ export interface Meta {
   mime?: "video/mp4" | "video/webm";
   /** What the teacher picked in the popup, to recognise the recording later: "IELTS K1 · Buổi 3 · 29/11 19:00". */
   label?: string;
-  /** What the lesson was about, for the video's title. The teacher may write it until the upload starts. */
-  topic?: string;
+  /** The video's title on YouTube. The teacher may write it until the upload starts; empty = the API names it. */
+  title?: string;
   /** Why the last upload failed; cleared by the next try. */
   error?: string;
   /** Set once the video is uploaded (to YouTube or Drive: the API's choice, `folderId` says which): a retry then only tells the API, it never uploads the video a second time. */
@@ -33,7 +33,7 @@ export interface RecordInfo {
   meetUrl: string;
   sessionId: string;
   label?: string;
-  topic?: string;
+  title?: string;
   cfg: Config;
 }
 
@@ -41,8 +41,8 @@ export type ToOffscreen =
   /** Tests only: record a generated picture and tone in the offscreen page, as if from a Meet tab. */
   | ({ target: "offscreen"; type: "fake" } & RecordInfo)
   | { target: "offscreen"; type: "stop" }
-  /** The teacher wrote what the running lesson is about. */
-  | { target: "offscreen"; type: "topic"; topic: string }
+  /** The teacher changed the running recording's title. */
+  | { target: "offscreen"; type: "title"; title: string }
   /** Upload one kept recording (the popup's button). */
   | { target: "offscreen"; type: "upload"; sid: string; cfg: Config }
   /** Hand one kept recording to the browser as a file download. */
@@ -56,7 +56,7 @@ export type ToBackground =
       tab: { id: number; url: string };
       sessionId: string;
       label?: string;
-      topic?: string;
+      title?: string;
     }
   | { type: "stop" }
   /** `since` (ms since epoch) comes with the message that starts a recording, for the popup's clock. */

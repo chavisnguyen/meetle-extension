@@ -12,7 +12,7 @@ const MEET = "https://meet.google.com/abc-defg-hij";
 // --- the fake API + Drive -----------------------------------------------------------------------------------------
 let base = "";
 const drive = { bytes: 0, head: Buffer.alloc(0) as Buffer, done: false, starts: 0 };
-let topic: unknown; // what the last upload said the lesson was about
+let title: unknown; // the title the last upload asked for
 let folder = "folder12345"; // the API's answer for Drive; "youtube-video" when it sends the video to YouTube
 let cut = false; // the next piece loses its connection half way
 let failComplete = false; // the API answers 500 to "complete" while set
@@ -22,7 +22,7 @@ const resetRun = () => {
   drive.head = Buffer.alloc(0) as Buffer;
   drive.done = false;
   drive.starts = 0;
-  topic = undefined;
+  title = undefined;
   folder = "folder12345";
   cut = false;
   failComplete = false;
@@ -63,13 +63,26 @@ const server = createServer(async (req, res) => {
     return send(308, {}, { Range: `bytes=0-${m[2]}` });
   }
   if (req.headers.authorization !== `Bearer ${TOKEN}`) return send(401, { error: "unauthorized" });
+  if (path.startsWith("/extension/sessions?")) {
+    const lesson = (n: number) => ({
+      id: `ses_${n}`,
+      title: `Buổi ${n}`,
+      scheduledAt: "2026-12-29T12:00:00Z",
+      videoTitle: `A1 K5 - Buổi 0${n}`,
+    });
+    return send(200, {
+      className: "A1 K5",
+      suggestedId: "ses_7",
+      sessions: [lesson(7), lesson(8)],
+    });
+  }
   if (path === "/extension/uploads") {
     const sent = JSON.parse(body.toString()) as Record<string, unknown>;
     assert.equal(sent.meetUrl, MEET);
     assert.equal(sent.mimeType, "video/mp4");
     assert.equal(sent.sessionId, "ses_picked");
     assert.ok(Number(sent.size) > 0);
-    topic = sent.topic;
+    title = sent.title;
     return send(200, {
       sessionId: "ses_picked",
       folderId: folder,
@@ -114,7 +127,7 @@ const startRecording = async (context: BrowserContext, id: string, token?: strin
         meetUrl,
         sessionId: "ses_picked",
         label: "IELTS K1 · Buổi 3",
-        topic: "Unit 1",
+        title: "IELTS K1 - Buổi 03 - ",
         cfg: { apiBase, token },
       }),
     [base, token, MEET],
@@ -146,21 +159,25 @@ async function main() {
 
   // 1. record, stop, upload
   let { context, id } = await launch();
-  folder = "youtube-video"; // this one goes to YouTube, with a connection that drops and a topic put right on the way
+  folder = "youtube-video"; // this one goes to YouTube, with a connection that drops and a title finished on the way
   cut = true;
   let { popup } = await startRecording(context, id, TOKEN);
-  await popup.waitForSelector("#topicbox:not([hidden])");
-  assert.equal(await popup.inputValue("#topic"), "Unit 1", "the popup shows the running topic");
-  await popup.fill("#topic", "Time to Talk unit 3");
-  if (process.env.SHOTS) {
-    await popup.setViewportSize({ width: 340, height: 420 });
-    await popup.screenshot({ path: `${process.env.SHOTS}/popup.png` });
-  }
+  await popup.waitForSelector("#titlebox:not([hidden])");
+  assert.equal(
+    await popup.inputValue("#title"),
+    "IELTS K1 - Buổi 03 - ",
+    "the popup shows the running title",
+  );
+  await popup.fill("#title", "IELTS K1 - Buổi 04 - Unit 3");
   await new Promise((r) => setTimeout(r, 12_000)); // more than two 5 s chunks
   await popup.evaluate(() => chrome.runtime.sendMessage({ target: "offscreen", type: "stop" }));
   await until("upload after Stop", () => completed.length > 0);
   checkUploaded();
-  assert.equal(topic, "Time to Talk unit 3", "the topic as last written goes with the video");
+  assert.equal(
+    title,
+    "IELTS K1 - Buổi 04 - Unit 3",
+    "the title as last written goes with the video",
+  );
   assert.equal(cut, false, "the connection was dropped once, and the upload went on");
   console.log("ok  record -> stop -> upload", `(${drive.bytes} bytes)`);
   await context.close();
@@ -240,10 +257,10 @@ async function main() {
   assert.match(row, /Chờ upload/, "the recordings page lists it as waiting");
   assert.match(row, /\d+(,\d)? (KB|MB)/, "with its size");
   assert.match(row, /abc-defg-hij/, "and its Meet");
-  await manager.fill("#rows input.topic", "Unit 5");
+  await manager.fill("#rows input.title", "Unit 5");
   await manager.reload();
-  await manager.waitForSelector("#rows input.topic");
-  assert.equal(await manager.inputValue("#rows input.topic"), "Unit 5", "the topic is kept");
+  await manager.waitForSelector("#rows input.title");
+  assert.equal(await manager.inputValue("#rows input.title"), "Unit 5", "the title is kept");
   if (process.env.SHOTS) await manager.screenshot({ path: `${process.env.SHOTS}/recordings.png` });
   await manager.close();
   await new Promise((r) => setTimeout(r, 1_500));
@@ -272,7 +289,7 @@ async function main() {
   await popup.evaluate((sid) => chrome.runtime.sendMessage({ type: "upload", sid }), metas[0].sid);
   await until("upload from the popup", () => completed.length > 0);
   checkUploaded();
-  assert.equal(topic, "Unit 5", "the topic written on the recordings page goes with the video");
+  assert.equal(title, "Unit 5", "the title written on the recordings page goes with the video");
   console.log("ok  kept recording -> sign in -> upload", `(${drive.bytes} bytes)`);
   await context.close();
 
@@ -328,6 +345,35 @@ async function main() {
   console.log(
     "ok  API down after Drive -> kept with the reason -> retry does not upload the video again",
   );
+  await context.close();
+
+  // 5. the popup on a class's Meet: the title starts as "class - lesson - " and follows the lesson that is picked
+  ({ context, id } = await launch());
+  const onMeet = await context.newPage();
+  await onMeet.goto(`chrome-extension://${id}/popup.html`);
+  await onMeet.evaluate(
+    ([apiBase, token]) => chrome.storage.local.set({ apiBase, token }),
+    [base, TOKEN],
+  );
+  await onMeet.addInitScript((url) => {
+    chrome.tabs.query = (async () => [{ id: 1, url }]) as unknown as typeof chrome.tabs.query;
+  }, MEET);
+  await onMeet.reload();
+  await onMeet.waitForSelector("#titlebox:not([hidden])");
+  const box = () => onMeet.inputValue("#title");
+  assert.equal(await box(), "A1 K5 - Buổi 07 - ", "filled in for the suggested lesson");
+  await onMeet.locator("#title").press("End");
+  await onMeet.locator("#title").pressSequentially("Unit 3");
+  await onMeet.selectOption("#ses", "ses_8");
+  assert.equal(await box(), "A1 K5 - Buổi 08 - Unit 3", "another lesson keeps what was written");
+  if (process.env.SHOTS) {
+    await onMeet.setViewportSize({ width: 340, height: 420 });
+    await onMeet.screenshot({ path: `${process.env.SHOTS}/popup.png` });
+  }
+  await onMeet.fill("#title", "My own title");
+  await onMeet.selectOption("#ses", "ses_7");
+  assert.equal(await box(), "My own title", "a title of the teacher's own is left alone");
+  console.log("ok  popup -> the title is filled in and follows the lesson");
   await context.close();
 }
 

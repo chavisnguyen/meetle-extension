@@ -88,12 +88,12 @@
   [hidden] {
     display: none !important;
   }
-  #topicbox {
+  #titlebox {
     display: block;
     color: var(--muted);
     font-size: 12px;
   }
-  #topicbox input {
+  #titlebox input {
     margin-top: 4px;
     font-size: 14px;
     color: var(--ink);
@@ -170,9 +170,13 @@
 <main>
   <p id="cls"></p>
   <select id="ses" hidden></select>
-  <label id="topicbox" hidden
-    >Nội dung buổi học (không bắt buộc)
-    <input id="topic" maxlength="60" placeholder="VD: Time to Talk unit 3" autocomplete="off"
+  <label id="titlebox" hidden
+    >Tên video trên YouTube
+    <input
+      id="title"
+      maxlength="100"
+      placeholder="Để trống thì tự đặt theo lớp và số buổi"
+      autocomplete="off"
   /></label>
   <button id="go" hidden>Ghi lại tab này</button><button id="stop" hidden>Dừng ghi</button>
   <p id="st"></p>

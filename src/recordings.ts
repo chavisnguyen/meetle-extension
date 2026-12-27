@@ -1,6 +1,6 @@
 // The page that manages the recordings kept in the browser: everything the popup is too small to show.
 import { signIn, storedToken, tokenEmail } from "./lib/account";
-import { allMeta, deleteMeta, dropChunks, getChunks, setTopic } from "./lib/db";
+import { allMeta, deleteMeta, dropChunks, getChunks, setTitle } from "./lib/db";
 import { formatBytes, formatClock } from "./lib/format";
 import type { Meta, ToBackground } from "./lib/types";
 
@@ -67,23 +67,23 @@ function stateText(m: Meta, isLive: boolean): HTMLElement {
   return td;
 }
 
-/** The lesson, and (until its video is uploaded) what it was about: that becomes part of the video's title. */
+/** The lesson, and (until its video is uploaded) the title its video will have on YouTube. */
 function lessonCell(m: Meta, isLive: boolean): HTMLElement {
   const td = cell(m.label || (m.sessionId ? m.sessionId : "—"));
-  if (!m.label || m.drive || isLive) return td; // the popup is where a running recording's topic is written
+  if (!m.label || m.drive || isLive) return td; // the popup is where a running recording's title is written
   const input = document.createElement("input");
-  input.className = "topic";
-  input.maxLength = 60;
-  input.placeholder = "Nội dung buổi học";
-  input.setAttribute("aria-label", "Nội dung buổi học");
-  input.value = m.topic ?? "";
-  input.oninput = () => void setTopic(m.sid, input.value);
+  input.className = "title";
+  input.maxLength = 100;
+  input.placeholder = "Tên video";
+  input.setAttribute("aria-label", "Tên video");
+  input.value = m.title ?? "";
+  input.oninput = () => void setTitle(m.sid, input.value);
   td.append(input);
   return td;
 }
 
 async function render() {
-  if (document.activeElement?.classList.contains("topic")) return; // someone is typing in the table
+  if (document.activeElement?.classList.contains("title")) return; // someone is typing in the table
   const every = await allMeta();
   // Rows an older version left for recordings already uploaded: nothing to show or keep.
   for (const m of every.filter((r) => r.state === "uploaded")) await deleteMeta(m.sid);

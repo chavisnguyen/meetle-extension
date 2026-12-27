@@ -11,7 +11,8 @@ interface Lessons {
   className: string;
   other?: boolean; // the Meet is no class's: it is recorded into the "Other" folder
   suggestedId: string;
-  sessions: { id: string; title: string; scheduledAt: string }[];
+  /** `videoTitle` is the start of the video's title, "A1 K5 - Buổi 07"; an older API does not send it. */
+  sessions: { id: string; title: string; scheduledAt: string; videoTitle?: string }[];
 }
 
 // The popup only starts and stops a recording; the recordings kept in the browser are managed on their own page.
@@ -19,6 +20,7 @@ let ready = false; // this Meet is known (or the lookup was skipped): the record
 let signedIn = false;
 let className = "";
 let running = false;
+let prefill = ""; // what the title box was filled with for the chosen lesson
 let clock: ReturnType<typeof setInterval> | undefined;
 
 const show = async () => {
@@ -40,15 +42,15 @@ const show = async () => {
   $("stop").textContent = signedIn ? "Dừng & upload" : "Dừng & lưu";
   const kept = (await allMeta()).filter((m) => m.state !== "uploaded");
   $("count").textContent = String(kept.length);
-  // The topic names a lesson's video, so only a class's recording has one. It can still be written, or put right,
+  // Only a class's recording goes to YouTube, so only that has a title. It can still be written, or put right,
   // while recording: stopping uploads at once.
-  const topic = $<HTMLInputElement>("topic");
+  const title = $<HTMLInputElement>("title");
   const now = s.recording
     ? kept.filter((m) => m.state === "recording").sort((a, b) => b.startedAt - a.startedAt)[0]
     : undefined;
-  $("topicbox").hidden = s.recording ? !now?.label : !className;
-  if (now && !running) topic.value = now.topic ?? "";
-  if (!s.recording && running) topic.value = ""; // the next recording is another lesson's
+  $("titlebox").hidden = s.recording ? !now?.label : !className;
+  if (now && !running) title.value = now.title ?? "";
+  if (!s.recording && running) title.value = prefill; // the next recording has its own title
   running = !!s.recording && (running || !!now);
 };
 chrome.storage.onChanged.addListener(show);
@@ -60,12 +62,21 @@ const note = (text: string, warn = false) => {
   $("cls").textContent = text;
 };
 
+/** Fills in the start of the title for the chosen lesson, and keeps what the teacher already wrote after it. */
+function fillTitle(videoTitle = "") {
+  const next = videoTitle && `${videoTitle} - `;
+  const title = $<HTMLInputElement>("title");
+  if (!running && title.value.startsWith(prefill))
+    title.value = next + title.value.slice(prefill.length);
+  prefill = next;
+}
+
 // Ask the server which lesson this Meet is: its guess is pre-selected, the teacher only changes it when it is wrong.
 async function loadLessons() {
   ready = false;
   className = "";
   $("ses").hidden = true;
-  void show();
+  await show(); // knows if a recording is running: its title must not be filled in anew
   const tab = await activeTab();
   if (!tab.url?.startsWith(MEET)) {
     note("Mở tab Google Meet của buổi học, rồi bấm lại biểu tượng extension.");
@@ -120,6 +131,9 @@ async function loadLessons() {
       o.selected = s.id === d.suggestedId;
       list.append(o);
     }
+    const fill = () => fillTitle(d.sessions.find((s) => s.id === list.value)?.videoTitle);
+    list.onchange = fill;
+    fill();
     list.hidden = false;
     ready = true;
     void show();
@@ -181,19 +195,19 @@ $("go").onclick = async () => {
     type: "start",
     sessionId: list.value,
     label: [className, lesson].filter(Boolean).join(" · ") || undefined,
-    topic: className ? $<HTMLInputElement>("topic").value : undefined,
+    title: className ? $<HTMLInputElement>("title").value : undefined,
     tab: { id: tab.id, url: tab.url },
   };
   const r = (await chrome.runtime.sendMessage(m)) as { error?: string } | undefined;
   if (r?.error) $("st").textContent = r.error;
 };
-$("topic").oninput = () => {
+$("title").oninput = () => {
   if (!running) return; // it goes along when the recording starts
-  const topic = $<HTMLInputElement>("topic").value;
+  const title = $<HTMLInputElement>("title").value;
   void chrome.runtime.sendMessage({
     target: "offscreen",
-    type: "topic",
-    topic,
+    type: "title",
+    title,
   } satisfies ToOffscreen);
 };
 $("stop").onclick = () => chrome.runtime.sendMessage({ type: "stop" } satisfies ToBackground);

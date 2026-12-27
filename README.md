@@ -31,7 +31,7 @@ Chrome sẽ hiện cảnh báo "extension chế độ nhà phát triển" mỗi 
 **Giáo viên (tự upload):**
 
 1. Bấm biểu tượng extension, chọn **Đăng nhập bằng Google** bằng tài khoản giáo viên. Email phải có trong danh sách giáo viên đang dạy, nếu không popup báo lỗi (vẫn ghi và tải về được).
-2. Khi đã đăng nhập, popup nhận ra lớp của Meet và gợi ý buổi học gần giờ nhất; nếu sai thì chọn lại. Ghi **Nội dung buổi học** nếu muốn (ví dụ "Time to Talk unit 3"): nó thành một phần tên video trên YouTube. Ô này sửa được tới lúc bấm dừng. Bấm **Ghi lại tab này**.
+2. Khi đã đăng nhập, popup nhận ra lớp của Meet và gợi ý buổi học gần giờ nhất; nếu sai thì chọn lại. Ô **Tên video trên YouTube** điền sẵn "Lớp - Buổi số - ": ghi tiếp nội dung (ví dụ "Time to Talk unit 3") hoặc sửa cả tên tuỳ ý. Sửa được tới lúc bấm dừng. Bấm **Ghi lại tab này**.
 3. Học xong bấm **Dừng & upload** và chờ "Đã upload và xoá khỏi máy".
 4. Quên đăng nhập lúc ghi cũng không sao: đăng nhập sau rồi bấm **Upload** ở bản ghi trong danh sách.
 
@@ -65,7 +65,7 @@ API (`/extension/*`):
 | ---------------------------------------- | -------------------------------------------------------------------------------------- |
 | `GET /extension/login?redirect=`         | bắt đầu đăng nhập Google, cuối cùng redirect về extension với `#token=` hoặc `?error=` |
 | `GET /extension/sessions?meetUrl=`       | lớp của link Meet và các buổi quanh hôm nay (`other: true` nếu không thuộc lớp nào)    |
-| `POST /extension/uploads`                | link upload cho bản ghi: lên YouTube hoặc Drive do API quyết định; nhận thêm `topic`   |
+| `POST /extension/uploads`                | link upload cho bản ghi: lên YouTube hoặc Drive do API quyết định; nhận thêm `title`   |
 | `POST /extension/sessions/{id}/complete` | đánh dấu buổi học đã ghi, kèm link video                                               |
 
 ## Phát triển
