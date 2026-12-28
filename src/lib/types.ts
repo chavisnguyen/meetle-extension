@@ -59,6 +59,8 @@ export type ToBackground =
       title?: string;
     }
   | { type: "stop" }
+  /** The running recording has had no sound for a while, or has it again. */
+  | { type: "silent"; on: boolean }
   /** `since` (ms since epoch) comes with the message that starts a recording, for the popup's clock. */
   | { type: "status"; text: string; recording?: boolean; since?: number }
   /** The teacher's token from the API (signs in through Google when there is none); `fresh` drops the cached one first (the API refused it). */

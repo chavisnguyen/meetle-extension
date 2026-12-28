@@ -51,12 +51,8 @@ async function ensureOffscreen() {
 }
 
 async function startRecording(m: Extract<ToBackground, { type: "start" }>) {
-  // The Meet tab records itself (meet-main.ts): the picture by tab capture, the voices from the call. Recording needs
-  // no sign-in: it is the upload that does (see offscreen.ts).
-  const streamId = await chrome.tabCapture.getMediaStreamId({
-    targetTabId: m.tab.id,
-    consumerTabId: m.tab.id,
-  });
+  // The Meet tab records itself (meet-main.ts), after the teacher's click there. Recording needs no sign-in: it is the
+  // upload that does (see offscreen.ts).
   await ensureOffscreen(); // where the recording is kept
   const info: RecordInfo = {
     meetUrl: m.tab.url,
@@ -66,11 +62,10 @@ async function startRecording(m: Extract<ToBackground, { type: "start" }>) {
     cfg: await config(),
   };
   try {
-    return (await chrome.tabs.sendMessage(
-      m.tab.id,
-      { type: "record", streamId, info },
-      { frameId: 0 },
-    )) as { ok?: true; error?: string };
+    return (await chrome.tabs.sendMessage(m.tab.id, { type: "record", info }, { frameId: 0 })) as {
+      ok?: true;
+      error?: string;
+    };
   } catch {
     // No content script there: the tab was open before the extension was installed or updated.
     return { error: "Tải lại trang Meet (F5) rồi bấm Ghi lại." };
@@ -122,11 +117,16 @@ chrome.runtime.onMessage.addListener((m: ToBackground | ToOffscreen, _sender, re
     return true;
   }
   if (m.type === "stop") void toOffscreen({ target: "offscreen", type: "stop" });
+  if (m.type === "silent") {
+    void chrome.storage.session.set({ silent: m.on });
+    void chrome.action.setBadgeText({ text: m.on ? "IM!" : "REC" });
+  }
   if (m.type === "status") {
     // `since` only comes with "Đang ghi…": a status sent while recording keeps the clock it already has.
     void chrome.storage.session.set({
       status: m.text,
       recording: m.recording,
+      ...(m.recording !== undefined ? { silent: false } : {}),
       ...(m.since ? { since: m.since } : {}),
     });
     if (m.recording !== undefined) {

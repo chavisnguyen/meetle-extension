@@ -1,6 +1,6 @@
 // End to end, no Google: the built extension runs in a real Chromium against a fake API and a fake Drive on this machine.
 // Covers what a unit test cannot: MediaRecorder -> IndexedDB -> the API's calls -> the Drive resumable PUTs, and the
-// recovery of a recording a crash left behind. NOT covered: tabCapture (it needs a toolbar click) and real Meet.
+// recovery of a recording a crash left behind. NOT covered: the Meet tab (see meet.ts) and real Meet.
 //   pnpm e2e        (builds first; needs `playwright install chromium` once)
 import assert from "node:assert/strict";
 import { createServer, type IncomingMessage } from "node:http";

@@ -1,11 +1,12 @@
 // End to end, the real recording path: a stand-in Meet page with a real WebRTC call (the teacher sends a 440 Hz tone,
-// the student's side, in an iframe, sends 880 Hz), recorded through tab capture, meet-main.ts, meet-relay.ts and the
+// the student's side, in an iframe, sends 880 Hz), recorded through the shared tab, meet-main.ts, meet-relay.ts and the
 // offscreen page. Then the file's sound is measured, second by second, with ffmpeg:
 //   0-4 s   both tones
 //   4-8 s   Meet's mic button says muted (the track still sends): the student only
 //   8-12 s  the button is back on but Meet stopped sending (replaceTrack(null)): the student only
 //   12-16 s both tones again
-// Needs ffmpeg. tabCapture without a toolbar click: --allowlisted-extension-id.
+// The student's sound is only what the tab plays, as in the real Meet, where the received tracks gave nothing.
+// Needs ffmpeg. Chrome's own dialog is accepted by --auto-accept-this-tab-capture.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -15,6 +16,7 @@ import { chromium } from "playwright";
 const ID = "aajgajillngiplhejehdipnapoimbpmk"; // fixed by the manifest's key
 const MEET = "https://meet.google.com/abc-defg-hij";
 const PAGE = `<!doctype html><meta charset="utf-8">
+<button><i class="google-symbols">mic_off</i></button><!-- a muted student's tile, first in the page as in Meet -->
 <button id="mic" data-is-muted="false"><i class="google-symbols">mic</i></button>
 <iframe id="peer" srcdoc="<p>student</p>"></iframe>
 <script>
@@ -47,11 +49,11 @@ window.button = (muted) => {
 const dist = new URL("../dist", import.meta.url).pathname;
 const context = await chromium.launchPersistentContext("", {
   channel: "chromium",
-  headless: true,
+  headless: false, // a headless Chrome shares the tab without its sound
   args: [
     `--disable-extensions-except=${dist}`,
     `--load-extension=${dist}`,
-    `--allowlisted-extension-id=${ID}`,
+    "--auto-accept-this-tab-capture",
     "--autoplay-policy=no-user-gesture-required",
   ],
 });
@@ -64,7 +66,7 @@ await meet.evaluate(() => (window as unknown as { call: () => Promise<void> }).c
 const ext = await context.newPage();
 await ext.goto(`chrome-extension://${ID}/popup.html`);
 
-const started = await ext.evaluate(async (url) => {
+const starting = ext.evaluate(async (url) => {
   const [tab] = await chrome.tabs.query({ url: `${url}*` });
   return chrome.runtime.sendMessage({
     type: "start",
@@ -73,6 +75,9 @@ const started = await ext.evaluate(async (url) => {
     label: "e2e",
   });
 }, MEET);
+await meet.bringToFront(); // Chrome shares a tab only from the one in front, as the teacher has it
+await meet.getByRole("button", { name: "Bắt đầu ghi" }).click();
+const started = await starting;
 assert.deepEqual(started, { ok: true }, `the recording starts (${JSON.stringify(started)})`);
 const wait = (s: number) => new Promise((r) => setTimeout(r, s * 1000));
 type Win = { button: (m: boolean) => void; sender: RTCRtpSender; me: MediaStreamTrack };
@@ -150,4 +155,4 @@ assert.ok(at(teacher, 1, 3).every(on), "the teacher is heard");
 assert.ok(!at(teacher, 5, 7).some(on), "muted by Meet's button: silent");
 assert.ok(!at(teacher, 9, 11).some(on), "Meet sends nothing: silent");
 assert.ok(at(teacher, 13, 15).every(on), "unmuted: heard again");
-console.log("ok  real path: tab capture + Meet's own audio; muted means silent", file);
+console.log("ok  real path: the shared tab + the teacher's sent audio; muted means silent", file);

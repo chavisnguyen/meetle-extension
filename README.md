@@ -24,7 +24,7 @@ Chrome sẽ hiện cảnh báo "extension chế độ nhà phát triển" mỗi 
 
 **Không đăng nhập (mọi người):**
 
-1. Vào phòng Meet, bấm biểu tượng extension, rồi **Ghi lại tab này**. Extension không xin quyền micro: tiếng giáo viên lấy đúng từ tiếng Meet gửi cho học viên, nên tắt mic trên Meet thì bản ghi cũng im, và không gây vang. Nếu popup báo "Tải lại trang Meet": tab Meet mở trước khi cài/cập nhật extension, bấm F5 rồi ghi lại.
+1. Vào phòng Meet, bấm biểu tượng extension, rồi **Ghi lại tab này**. Trong tab Meet hiện ô **Bắt đầu ghi**: bấm, rồi chọn **Cho phép** trong hộp thoại của Chrome (để bật mục âm thanh của thẻ). Tiếng học viên thu từ tab, extension không phát lại nên không gây vang. Extension không xin quyền micro: tiếng giáo viên lấy đúng từ tiếng Meet gửi cho học viên, nên tắt mic trên Meet thì bản ghi không có tiếng giáo viên. Biểu tượng hiện **IM!** khi bản ghi không có tiếng suốt 2 phút. Nếu popup báo "Tải lại trang Meet": tab Meet mở trước khi cài/cập nhật extension, bấm F5 rồi ghi lại.
 2. Xong bấm **Dừng & lưu**. Đóng tab Meet giữa chừng cũng tự dừng và lưu.
 3. Trong popup bấm **Bản ghi trong máy**: một tab riêng mở ra, liệt kê mọi bản ghi (ngày giờ, thời lượng, dung lượng, buổi học, Meet, trạng thái). Bấm **Xem** để xem lại, **Tải về** để lấy file `.mp4`, **Xoá** khi không cần nữa. Bản ghi nằm trong trình duyệt tới khi bạn xoá hoặc upload xong (upload xong thì tự xoá khỏi máy), nên tải về xong hãy xoá để khỏi chiếm ổ đĩa.
 
@@ -80,7 +80,7 @@ pnpm test           # unit test
 pnpm e2e            # Chromium thật với API, Drive và trang Meet giả (cần: pnpm exec playwright install chromium, ffmpeg)
 ```
 
-Chưa có test tự động cho `tabCapture` (cần bấm biểu tượng thật) và cuộc gọi Meet thật. Xem `TESTING.md` để thử tay từng bước.
+Chưa có test tự động cho cuộc gọi Meet thật (`e2e/meet.ts` dùng trang Meet giả, mở cửa sổ Chrome và phát tiếng thử). Xem `TESTING.md` để thử tay từng bước.
 
 Muốn trỏ extension về API chạy local, trong console của service worker (`chrome://extensions` > Inspect views): `chrome.storage.local.set({apiBase: "http://localhost:8080"})`.
 

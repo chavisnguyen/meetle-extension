@@ -1,18 +1,10 @@
 {
   "manifest_version": 3,
   "name": "Meetle Recorder",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Records the Google Meet tab (video + both voices, as Meet hears them). Keeps it on your computer, or uploads it to YouTube or Google Drive when a teacher is signed in.",
   "minimum_chrome_version": "126",
-  "permissions": [
-    "activeTab",
-    "downloads",
-    "identity",
-    "offscreen",
-    "storage",
-    "tabCapture",
-    "tabs"
-  ],
+  "permissions": ["activeTab", "downloads", "identity", "offscreen", "storage", "tabs"],
   "host_permissions": [
     "https://meet.google.com/*",
     "https://api.englishmaile.com/*",

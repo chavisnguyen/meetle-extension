@@ -28,7 +28,7 @@ Nothing new: the extension signs in through the admin's Google OAuth client (`GO
 1. `pnpm install && pnpm build`, then `chrome://extensions` -> Developer mode -> Load unpacked -> this repo's `dist/`. Check the extension's ID there is `aajgajillngiplhejehdipnapoimbpmk`.
 2. Point it at your Mac: in the extension's service worker console (`chrome://extensions` -> Inspect views), `chrome.storage.local.set({apiBase:"http://localhost:8080"})` (needs `http://localhost/*` in `public/manifest.json` host_permissions, already there for development).
 3. Open the class's Meet link, join (a second device or account as the "student"), talk ~2 minutes.
-4. Popup: a Google window opens the first time (pick the teacher's account) and closes by itself. The class name and a pre-selected lesson must show. Ghi lại (no mic prompt: the extension never opens the mic). Then Dừng & upload; wait for "Đã upload lên Drive."
+4. Popup: a Google window opens the first time (pick the teacher's account) and closes by itself. The class name and a pre-selected lesson must show. Ghi lại, then Bắt đầu ghi in the Meet page and Allow in Chrome's dialog, tab audio on (no mic prompt: the extension never opens the mic). Then Dừng & upload; wait for "Đã upload lên Drive."
 5. Check: the video plays in Drive with BOTH voices and the screen; the lesson is `completed` with the link.
 
 ## 4. What the cases break
@@ -37,7 +37,7 @@ Nothing new: the extension signs in through the admin's Google OAuth client (`GO
 - A Meet that is no class's: the popup warns and still records; the file lands in the Drive folder `Other`.
 - An email that is not an active teacher (or a deactivated one): the sign-in is refused and the popup says so; recording and downloading still work.
 - Close the Meet tab mid-recording: it must stop and upload.
-- A MacBook without headphones, a phone in the same Meet: while recording, the phone hears no echo, and the teacher still hears the phone. Mute in Meet and speak: that span of the recording has no teacher voice.
+- A MacBook without headphones, a phone in the same Meet: while recording, the phone hears no echo, and the teacher still hears the phone. Mute in Meet and speak: that span of the recording has no teacher voice. Mute the phone and speak on the MacBook: the teacher IS in the recording. The phone's voice is in it too: listen before every release that touches the sound.
 - Quit Chrome mid-recording, reopen it: the leftover uploads on its own if signed in; otherwise it appears in the popup's list.
 - Record 70+ minutes with 2 people: the call must NOT be cut at 60 minutes. This is the guess behind the whole idea; test it before telling anyone it works.
 

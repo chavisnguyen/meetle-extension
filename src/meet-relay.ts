@@ -16,7 +16,7 @@ const base64 = async (b: Blob) => {
 };
 
 chrome.runtime.onMessage.addListener(
-  (m: { type?: string; streamId?: string; info?: RecordInfo }, _sender, sendResponse) => {
+  (m: { type?: string; info?: RecordInfo }, _sender, sendResponse) => {
     if (m.type !== "record" || !m.info) return false;
     if (port) {
       sendResponse({ error: "Tab này đang ghi rồi." });
@@ -24,14 +24,22 @@ chrome.runtime.onMessage.addListener(
     }
     info = m.info;
     reply = sendResponse;
-    toPage({ type: "start", streamId: m.streamId });
+    toPage({ type: "start" });
     return true; // answered when the page says started or error
   },
 );
 
 window.addEventListener(
   "message",
-  (e: MessageEvent<{ meetle?: string; type?: string; message?: string; data?: Blob }>) => {
+  (
+    e: MessageEvent<{
+      meetle?: string;
+      type?: string;
+      message?: string;
+      data?: Blob;
+      on?: boolean;
+    }>,
+  ) => {
     if (e.source !== window || e.data?.meetle !== "page") return;
     const d = e.data;
     if (d.type === "started" && info) {
@@ -55,6 +63,7 @@ window.addEventListener(
         port?.postMessage({ type: "chunk", data: await base64(blob) }),
       );
     }
+    if (d.type === "silent") port?.postMessage({ type: "silent", on: d.on });
     if (d.type === "end")
       queue = queue.then(() => {
         port?.postMessage({ type: "end" });
