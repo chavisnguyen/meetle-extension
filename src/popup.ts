@@ -24,15 +24,19 @@ let prefill = ""; // what the title box was filled with for the chosen lesson
 let clock: ReturnType<typeof setInterval> | undefined;
 
 const show = async () => {
-  const s = (await chrome.storage.session.get(["status", "recording", "since"])) as {
+  const s = (await chrome.storage.session.get(["status", "recording", "since", "silent"])) as {
     status?: string;
     recording?: boolean;
     since?: number;
+    silent?: boolean;
   };
   clearInterval(clock);
   if (s.recording && s.since) {
     const since = s.since;
-    const tick = () => ($("st").textContent = `● Đang ghi ${formatClock(Date.now() - since)}`);
+    const tick = () =>
+      ($("st").textContent =
+        `● Đang ghi ${formatClock(Date.now() - since)}` +
+        (s.silent ? " · Bản ghi đang KHÔNG có tiếng! Dừng rồi ghi lại." : ""));
     tick();
     clock = setInterval(tick, 1000);
   } else $("st").textContent = s.status ?? "";
@@ -198,7 +202,11 @@ $("go").onclick = async () => {
     title: className ? $<HTMLInputElement>("title").value : undefined,
     tab: { id: tab.id, url: tab.url },
   };
+  $("st").textContent = "Bấm “Bắt đầu ghi” trong tab Meet.";
+  // No quick refusal: the Meet page is asking now, and an open popup would cover its box.
+  const away = setTimeout(() => window.close(), 1200);
   const r = (await chrome.runtime.sendMessage(m)) as { error?: string } | undefined;
+  clearTimeout(away);
   if (r?.error) $("st").textContent = r.error;
 };
 $("title").oninput = () => {

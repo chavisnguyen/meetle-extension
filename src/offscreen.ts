@@ -41,7 +41,7 @@ chrome.runtime.onMessage.addListener((m: ToOffscreen) => {
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== "meetle-rec") return;
   let r: ReturnType<typeof begin> | undefined;
-  port.onMessage.addListener((m: { type: string; data?: string } & RecordInfo) => {
+  port.onMessage.addListener((m: { type: string; data?: string; on?: boolean } & RecordInfo) => {
     if (m.type === "begin" && !r) {
       if (current) {
         port.postMessage({ type: "stop" }); // another tab is recording: one at a time
@@ -51,6 +51,7 @@ chrome.runtime.onConnect.addListener((port) => {
     }
     if (m.type === "chunk" && m.data)
       r?.add(new Blob([Uint8Array.from(atob(m.data), (c) => c.charCodeAt(0))]));
+    if (m.type === "silent" && r) void chrome.runtime.sendMessage({ type: "silent", on: !!m.on });
     if (m.type === "end") r?.finish();
   });
   // The Meet tab closed or reloaded: keep what arrived.
@@ -103,7 +104,7 @@ function begin(info: RecordInfo, stop: () => void) {
   };
 }
 
-/** Tests only: a picture and a tone recorded here, for tests that cannot press the toolbar button tabCapture needs. */
+/** Tests only: a picture and a tone recorded here, for tests without a Meet call. */
 function recordFake(info: RecordInfo) {
   const canvas = document.createElement("canvas");
   canvas.width = 320;
